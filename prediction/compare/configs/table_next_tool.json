@@ -1,0 +1,18 @@
+{
+ "task": "next_tool",
+ "kind": "table_next_tool",
+ "role": "reference",
+ "grid": [
+  {
+   "levels": [
+    "cat",
+    "cat2",
+    "cat3",
+    "harness",
+    "dom"
+   ],
+   "strength": 80
+  }
+ ],
+ "notes": "Predictor 1 as frozen by its own test (tuned on Aug 9-15; analysis/dag/tool_gates_16w.py)."
+}

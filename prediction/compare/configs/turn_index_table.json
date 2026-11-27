@@ -1,0 +1,12 @@
+{
+ "task": "time_left",
+ "kind": "table_time_left",
+ "role": "baseline",
+ "grid": [
+  {
+   "levels": [],
+   "strength": 320
+  }
+ ],
+ "notes": "The turn-index-only table."
+}

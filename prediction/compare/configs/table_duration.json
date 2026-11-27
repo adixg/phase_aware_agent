@@ -1,0 +1,16 @@
+{
+ "task": "tool_duration",
+ "kind": "table_duration",
+ "role": "reference",
+ "grid": [
+  {
+   "levels": [
+    "cat",
+    "samecat",
+    "prevdur"
+   ],
+   "strength": 20
+  }
+ ],
+ "notes": "Predictor 2 as frozen by its own test (tuned on Aug 9-15; analysis/dag/duration_gates_16w.py)."
+}

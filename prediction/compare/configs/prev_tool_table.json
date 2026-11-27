@@ -1,0 +1,14 @@
+{
+ "task": "next_tool",
+ "kind": "table_next_tool",
+ "role": "baseline",
+ "grid": [
+  {
+   "levels": [
+    "cat"
+   ],
+   "strength": 80
+  }
+ ],
+ "notes": "The previous-tool table: step bucket, then the previous tool."
+}
