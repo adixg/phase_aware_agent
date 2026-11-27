@@ -1,0 +1,57 @@
+{
+ "model": "softmax_next_tool",
+ "task": "next_tool",
+ "tuned_on": [
+  "2026-08-16",
+  "2026-08-22"
+ ],
+ "tried": [
+  {
+   "settings": {
+    "features": "main",
+    "C": 0.1
+   },
+   "brier": 0.7320354288546806
+  },
+  {
+   "settings": {
+    "features": "main",
+    "C": 1.0
+   },
+   "brier": 0.7321552853023856
+  },
+  {
+   "settings": {
+    "features": "main",
+    "C": 10.0
+   },
+   "brier": 0.7322269288814802
+  },
+  {
+   "settings": {
+    "features": "pairs",
+    "C": 0.1
+   },
+   "brier": 0.7250222058738146
+  },
+  {
+   "settings": {
+    "features": "pairs",
+    "C": 1.0
+   },
+   "brier": 0.7258416557111576
+  },
+  {
+   "settings": {
+    "features": "pairs",
+    "C": 10.0
+   },
+   "brier": 0.726026302056392
+  }
+ ],
+ "chosen": {
+  "features": "pairs",
+  "C": 0.1
+ },
+ "commit": "8ee2dc0"
+}
