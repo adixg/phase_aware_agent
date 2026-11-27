@@ -6,7 +6,7 @@ import pytest
 from prediction.compare import metrics as M
 from prediction.compare import protocol as P
 from prediction.compare import run as R
-from prediction.compare.models import KINDS, SoftmaxNextTool, TableNextTool
+from prediction.compare.models import KINDS, GBTNextTool, SoftmaxNextTool, TableNextTool
 from prediction.predictor.empirical_baseline import Marginal
 from prediction.predictor.tool_baseline import CODE
 
@@ -23,8 +23,10 @@ def test_every_task_has_a_baseline_and_a_reference_config_and_every_config_is_va
         for name in (R.BASELINE[task], R.REFERENCE[task]):
             c = R.config(name)
             assert c["task"] == task and len(c["grid"]) == 1
-    c = R.config("softmax_next_tool")
-    assert c["kind"] in KINDS and len(c["grid"]) == 6 <= P.MAX_GRID
+    for name in ("softmax_next_tool", "gbt_next_tool"):
+        c = R.config(name)
+        assert c["kind"] in KINDS and len(c["grid"]) == 6 <= P.MAX_GRID
+        R.build(c, c["grid"][0])
 
 
 def test_next_tool_scores_on_a_known_case():
@@ -59,7 +61,8 @@ def rows(n=200):
     return out
 
 
-@pytest.mark.parametrize("model", [TableNextTool(("cat",), 1e-6), SoftmaxNextTool("main", 10.0), SoftmaxNextTool("pairs", 10.0)])
+@pytest.mark.parametrize("model", [TableNextTool(("cat",), 1e-6), SoftmaxNextTool("main", 10.0), SoftmaxNextTool("pairs", 10.0),
+                                   GBTNextTool(0.3, 7, max_iter=30, min_samples_leaf=5)])
 def test_next_tool_models_give_probabilities_and_learn_an_easy_rule(model):
     data = rows()
     model.fit(data)
@@ -81,3 +84,10 @@ def test_an_uncommitted_file_does_not_count_as_on_record(tmp_path):
     path.write_text("{}")
     assert not P.committed(str(path))
     assert P.committed("pyproject.toml") in (True, False)          # tracked; True only when it has no uncommitted edit
+
+
+def test_gbt_treats_an_unseen_category_as_missing():
+    m = GBTNextTool(0.3, 7, max_iter=30, min_samples_leaf=5)
+    m.fit(rows())
+    p = m.proba([dict(rows()[0], harness="never-seen", model="never-seen")])
+    assert p.shape == (1, 17) and np.isclose(p.sum(), 1)

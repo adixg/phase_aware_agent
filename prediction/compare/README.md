@@ -69,6 +69,7 @@ turn rows `rem_*`, `cur_*` and `fut_*` (listed in `tasks.LABEL_FIELDS`).
 | `prev_tool_table` | next_tool | baseline: step and previous tool |
 | `table_next_tool` | next_tool | reference: predictor 1, previous three tools, harness, dominant tool |
 | `softmax_next_tool` | next_tool | challenger: multinomial logistic regression, 6 settings |
+| `gbt_next_tool` | next_tool | challenger: gradient-boosted trees, 6 settings |
 | `category_table` | tool_duration | baseline: tool category |
 | `table_duration` | tool_duration | reference: predictor 2, category, same tool's last time, previous round's time |
 | `turn_index_table` | time_left | baseline: turn index |
