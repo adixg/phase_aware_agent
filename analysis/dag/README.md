@@ -130,12 +130,18 @@ land in `data/freeinference/tools16w/`, `duration16w/` and `session16w/`.
 ```sh
 python -m analysis.dag.predictions_vs_actual                       # the tuning week, Aug 9-15
 python -m analysis.dag.predictions_vs_actual --week validation     # the validation week, Aug 16-22
+python -m analysis.dag.predictions_vs_actual --split compare --week validation   # a comparison model (default: the trees), Aug 23 - Sep 1
 ```
 
 This writes `next_tool.csv`, `tool_duration.csv` and `time_left.csv` to `data/freeinference/predictions/<week>/`, with a
 `README.md` there that defines every column. Each row is one scored decision: the model's forecast and its baseline's, beside
 what actually happened (probabilities over the 17 tools; mean and 10th, 50th, 90th percentiles of the time, with the
 CRPS of that one forecast). Sort on `model_brier` or `model_crps_s` to find the worst misses.
+
+With `--split compare` it writes one next-tool model of `prediction/compare` (`--model`, default the gradient-boosted
+trees) beside predictor 1 and the baseline, on the comparison's weeks (tune Aug 16-22, validation Aug 23 - Sep 1), to
+`data/freeinference/predictions/compare/<week>/next_tool_<model>.csv`. `--week fit` (either split) scores the validation
+models on their own training days: in-sample, only for reading against the validation file.
 
 * It needs each predictor's `frozen.json`, which `--tune` writes, so run the three `--tune` commands from section 5 first
   (a few minutes). The models are refitted with those settings: on the fit weeks for the tuning week, and on the fit and

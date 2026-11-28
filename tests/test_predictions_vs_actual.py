@@ -1,5 +1,6 @@
 """The predicted-versus-actual export: naming, the distribution columns, and the windows."""
 
+import numpy as np
 import pytest
 
 from analysis.dag import predictions_vs_actual as P
@@ -41,6 +42,25 @@ def test_each_week_trains_on_days_strictly_before_the_days_it_scores():
     assert set(P.windows("validation")[0]) == set(splits.FIT_DAYS + splits.TUNE_DAYS)   # as the validation refit did
 
 
-def test_the_readme_template_fills_without_a_missing_key():
+def test_the_compare_split_uses_the_comparison_weeks_and_fit_is_in_sample():
+    from prediction.compare import protocol
+    train, test = P.windows("validation", "compare")
+    assert max(train) < min(test) and test == protocol.VALIDATION_DAYS and test[0] == "2026-08-23"
+    assert P.windows("tune", "compare") == (protocol.FIT_DAYS, protocol.TUNE_DAYS)
+    for split in ("16w", "compare"):
+        train, test = P.windows("fit", split)
+        assert train == test == P.windows("validation", split)[0]          # the validation refit, on its own days
+
+
+def test_top_guess_cells_for_a_known_forecast():
+    p = np.zeros(17); p[3], p[4], p[0] = 0.6, 0.3, 0.1                     # Read 0.6, Edit 0.3, Other 0.1
+    cells, brier = P.top_cells(p, 4, 3)                                      # the actual was Edit
+    assert cells[:6] == ["Read", 0.6, "Edit", 0.3, "Other", 0.1]
+    assert brier == pytest.approx(0.36 + 0.49 + 0.01) and cells[6:] == [0.3, round(brier, 5), 0, 1]
+
+
+def test_the_readme_templates_fill_without_a_missing_key():
     text = P.README.format(week="tune", first="a", last="b", train="c to d", note="n", steps="s")
     assert "next_tool.csv" in text and "tool_duration.csv" in text and "time_left.csv" in text and "{" not in text
+    text = P.README_COMPARE.format(week="fit", first="a", last="b", train="c to d", note=P.NOTES["fit"], steps="s")
+    assert "ref_*" in text and "IN-SAMPLE" in text and "{" not in text

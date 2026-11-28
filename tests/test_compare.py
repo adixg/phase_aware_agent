@@ -91,3 +91,4 @@ def test_gbt_treats_an_unseen_category_as_missing():
     m.fit(rows())
     p = m.proba([dict(rows()[0], harness="never-seen", model="never-seen")])
     assert p.shape == (1, 17) and np.isclose(p.sum(), 1)
+

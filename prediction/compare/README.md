@@ -35,6 +35,18 @@ python -m prediction.compare.run --model softmax_next_tool --validate
 python -m prediction.compare.run --leaderboard
 ```
 
+**Predicted-against-actual file for a next-tool model** (one row per request, the model next to predictor 1 and the
+baseline, every class's probability; the columns are in the README written beside it):
+
+```sh
+python -m analysis.dag.predictions_vs_actual --split compare --week validation             # the trees, Aug 23 - Sep 1
+python -m analysis.dag.predictions_vs_actual --split compare --week fit                    # the same, on their training days (in-sample)
+python -m analysis.dag.predictions_vs_actual --split compare --week tune --model softmax_next_tool
+```
+
+Output: `data/freeinference/predictions/compare/<week>/next_tool_<model>.csv`. The trees reuse the model saved by
+`python -m prediction.compare.explain_gbt` if present, otherwise refit (about 5 minutes).
+
 ## Add your model
 
 1. Write a class in `models/` with this interface, and register it in `models/__init__.py`:

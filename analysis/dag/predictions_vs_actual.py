@@ -1,22 +1,31 @@
-"""Predicted against actual, one row per scored decision, for the three predictors.
+"""Predicted against actual, one row per scored decision: the three predictors, or any next-tool model of the comparison.
 
-    python -m analysis.dag.predictions_vs_actual                      # the tuning week (Aug 9-15)
-    python -m analysis.dag.predictions_vs_actual --week validation    # the validation week (Aug 16-22), see below
+    python -m analysis.dag.predictions_vs_actual                      # predictors 1-3, the tuning week (Aug 9-15)
+    python -m analysis.dag.predictions_vs_actual --week validation    # predictors 1-3, the validation week (Aug 16-22)
     python -m analysis.dag.predictions_vs_actual --all-steps          # every request or turn, not only the gated ones
+    python -m analysis.dag.predictions_vs_actual --split compare --week validation                  # the trees, Aug 23 - Sep 1
+    python -m analysis.dag.predictions_vs_actual --split compare --week validation --model softmax_next_tool
 
-Each predictor is refitted with the settings it froze (frozen.json under data/freeinference/tools16w, duration16w and
-session16w) and scored on the chosen week; the baseline it must beat is refitted the same way. For the tuning week the
-models are fitted on the fit weeks (May 17 - Aug 8); for the validation week, on the fit and tuning weeks, exactly as
-the validation did. Files are written to data/freeinference/predictions/<week>/:
+Two splits, each with its own weeks (do not mix numbers across them):
 
-    next_tool.csv   one row per request, the forecast over 17 classes and what the response called
-    tool_duration.csv   one row per round, the forecast distribution of its time and how long it took
-    time_left.csv   one row per user turn, the forecast distribution of the seconds left and what was needed
-    README.md       every column
+  --split 16w (default): predictors 1-3 as their own gates froze them (frozen.json under data/freeinference/tools16w,
+     duration16w and session16w), each next to its baseline. tune = Aug 9-15, fitted on May 17 - Aug 8; validation =
+     Aug 16-22, fitted on May 17 - Aug 15, exactly as the validation did. Writes data/freeinference/predictions/<week>/
+     next_tool.csv, tool_duration.csv, time_left.csv and README.md.
+  --split compare: one next-tool model of prediction/compare (--model, default the gradient-boosted trees) with the
+     setting its tuning chose, next to predictor 1 (the reference) and the previous-tool baseline. tune = Aug 16-22,
+     fitted on May 17 - Aug 15; validation = Aug 23 - Sep 1, fitted on May 17 - Aug 22, exactly as --validate did. The
+     trees reuse data/freeinference/compare/next_tool/gbt_next_tool.joblib (prediction.compare.explain_gbt) when it
+     exists and the fit window matches; otherwise they are refitted (about 5 minutes). Writes
+     data/freeinference/predictions/compare/<week>/next_tool_<model>.csv and README.md.
 
-The validation week has already been read once for each of these models. These files add no new decision to it, but
-nothing should be tuned on them. With --week validation the script also checks that its per-step averages equal the
-numbers reported (validation_done.json) and says so.
+--week fit (either split) scores the validation models on the very days they were fitted on: in-sample, so every score
+flatters, the most flexible models' most of all. Read it only against the validation file, as the gap between how well a
+model fits its training data and new data.
+
+The validation weeks have already been read once for each of these models. These files add no new decision to them, but
+nothing should be tuned on them. With --week validation (gated steps) the script checks that its per-step averages
+equal the stored validation results and says so.
 """
 
 from __future__ import annotations
@@ -67,10 +76,18 @@ def frozen(folder: str) -> dict:
     return json.load(open(os.path.join("data/freeinference", folder, "frozen.json")))
 
 
-def windows(week: str) -> tuple[tuple, tuple]:
+def windows(week: str, split: str = "16w") -> tuple[tuple, tuple]:
+    """(days the models are fitted on, days they are scored on)."""
+    if split == "16w":
+        fit, tune, val = splits.FIT_DAYS, splits.TUNE_DAYS, splits.VALIDATION_DAYS
+    else:
+        from prediction.compare import protocol
+        fit, tune, val = protocol.FIT_DAYS, protocol.TUNE_DAYS, protocol.VALIDATION_DAYS
     if week == "tune":
-        return splits.FIT_DAYS, splits.TUNE_DAYS
-    return splits.FIT_DAYS + splits.TUNE_DAYS, splits.VALIDATION_DAYS
+        return fit, tune
+    if week == "fit":
+        return fit + tune, fit + tune          # the validation refit, scored on its own training days (in-sample)
+    return fit + tune, val
 
 
 def write(path: str, header: list[str], rows: list[list]) -> None:
@@ -109,6 +126,81 @@ def next_tool(out: str, week: str, all_steps: bool) -> dict:
                      *[round(float(p), 5) for p in pm], *[round(float(p), 5) for p in pb]])
         per_step.setdefault(r["step"], []).append((bm, bb))
     write(os.path.join(out, "next_tool.csv"), header, body)
+    return {t: {"model": float(np.mean([a for a, _ in v])), "base": float(np.mean([b for _, b in v])), "n": len(v)} for t, v in per_step.items()}
+
+
+def top_cells(p: np.ndarray, y: int, top: int) -> tuple[list, float]:
+    """The top guesses with their probabilities, the probability of the actual, Brier, and top-1 / top-3 hits."""
+    onehot = np.zeros(len(CLASSES))
+    onehot[y] = 1
+    brier = float(((p - onehot) ** 2).sum())
+    order = np.argsort(-p)
+    cells = [v for i in order[:top] for v in (label(CLASSES[i]), round(float(p[i]), 5))]
+    return cells + [round(float(p[y]), 5), round(brier, 5), int(order[0] == y), int(y in order[:3])], brier
+
+
+SAVED = {"gbt_next_tool": "data/freeinference/compare/next_tool/gbt_next_tool.joblib"}
+
+
+def compare_models(name: str, week: str, train_days: tuple):
+    """The model, predictor 1 and the baseline of the comparison, fitted on train_days (the saved trees when they match)."""
+    import joblib
+
+    from prediction.compare import run as R
+    from prediction.compare import tasks as T
+
+    names = list(dict.fromkeys((name, R.REFERENCE["next_tool"], R.BASELINE["next_tool"])))
+    saved = {n for n in names if n in SAVED and week in ("validation", "fit") and os.path.exists(SAVED[n])}
+    train = T.load("next_tool", train_days) if set(names) - saved else None
+    out = {}
+    for n in names:
+        if n in saved:
+            out[n] = joblib.load(SAVED[n])
+            print(f"  {n}: loaded {SAVED[n]}")
+            continue
+        c = R.config(n)
+        if len(c["grid"]) == 1:
+            settings = c["grid"][0]
+        else:
+            tuned = os.path.join(R.P.RESULTS, "next_tool", f"{n}.tune.json")
+            if not os.path.exists(tuned):
+                raise SystemExit(f"{n} has not been tuned yet (no {tuned})")
+            settings = json.load(open(tuned))["chosen"]
+        out[n] = R.build(c, settings)
+        out[n].fit(train)
+        print(f"  {n}: fitted on {len(train):,} requests", flush=True)
+    return out[name], out[R.REFERENCE["next_tool"]], out[R.BASELINE["next_tool"]]
+
+
+def next_tool_compare(out: str, week: str, all_steps: bool, name: str) -> dict:
+    """A next-tool model of the comparison, next to predictor 1 (ref_*) and the previous-tool baseline (base_*)."""
+    from prediction.compare import run as R
+    from prediction.compare import tasks as T
+
+    if R.config(name)["task"] != "next_tool":
+        raise SystemExit(f"{name} is not a next_tool model")
+    train_days, test_days = windows(week, "compare")
+    model, ref, base = compare_models(name, week, train_days)
+    test = T.load("next_tool", test_days)
+    if not all_steps:
+        test = T.scored("next_tool", test)
+    pm, pr, pb = model.proba(test), ref.proba(test), base.proba(test)
+    header = ["session", "day", "turn", "step", "harness", "prev1_tool", "prev2_tool", "prev3_tool", "actual"]
+    header += [f"model_{k}" for k in ("top1", "top1_p", "top2", "top2_p", "top3", "top3_p", "p_actual", "brier", "top1_correct", "top3_correct")]
+    for who in ("ref", "base"):
+        header += [f"{who}_{k}" for k in ("top1", "top1_p", "p_actual", "brier", "top1_correct", "top3_correct")]
+    header += [f"model_p_{column(k)}" for k in CLASSES] + [f"ref_p_{column(k)}" for k in CLASSES]
+    body, per_step = [], {}
+    for i, r in enumerate(test):
+        y = CODE[r["next_cat"]]
+        cm, bm = top_cells(pm[i], y, 3)
+        cr, br = top_cells(pr[i], y, 1)
+        cb, bb = top_cells(pb[i], y, 1)
+        body.append([r["session"], r["day"], r["turn"], r["step"], r["harness"],
+                     *[label(r[k]) if r[k] else "" for k in ("prev1_cat", "prev2_cat", "prev3_cat")], label(r["next_cat"]),
+                     *cm, *cr, *cb, *[round(float(p), 5) for p in pm[i]], *[round(float(p), 5) for p in pr[i]]])
+        per_step.setdefault(r["step"], []).append((bm, br))
+    write(os.path.join(out, f"next_tool_{name}.csv"), header, body)
     return {t: {"model": float(np.mean([a for a, _ in v])), "base": float(np.mean([b for _, b in v])), "n": len(v)} for t, v in per_step.items()}
 
 
@@ -215,42 +307,110 @@ current turn included, user pauses excluded)? Turn 0 is the session's arrival.
 """
 
 
+README_COMPARE = """# Next tool: predicted against actual (model comparison)
+
+Produced by `python -m analysis.dag.predictions_vs_actual --split compare --week {week}` (see its docstring). Test days
+{first} to {last}; the models are fitted on {train}. {note} One file per model, `next_tool_<model>.csv`, one row per
+request ({steps}).
+
+These weeks are the comparison's (tune Aug 16-22, validation Aug 23 - Sep 1), not those of
+`data/freeinference/predictions/tune` and `validation` (predictors 1-3 on Aug 9-15 and Aug 16-22): compare numbers
+within one folder only.
+
+Question: which tool will this request's response call? 17 classes: the 16 tool categories plus `turn_ends`.
+
+* `session, day, turn, step, harness, prev1_tool, prev2_tool, prev3_tool`: which request, and the previous rounds' first tools.
+* `actual`: the first tool the response called, or `turn_ends`.
+* `model_*`: the model named in the file (e.g. `gbt_next_tool`, the gradient-boosted trees). `model_top1/2/3` and their
+  `_p`: its three most likely classes and their probabilities; `model_p_actual`: the probability it gave to what
+  happened; `model_brier`: sum over the 17 classes of the squared gap to the outcome (lower is better; a uniform guess
+  scores 0.941); `model_top1_correct`, `model_top3_correct`: 1 if the actual was its top guess / among its top three.
+* `ref_*`: the same for predictor 1 (the smoothed table on step, the previous three tools, harness and the turn's
+  most-used tool), the model the comparison measures against.
+* `base_*`: the same for the baseline (step and the previous tool).
+* `model_p_<class>`, `ref_p_<class>`: the full probability of each class, so any other metric can be computed.
+
+The model beats predictor 1 when `model_brier` is lower on average, not on every row. The comparison averages each
+step's mean Brier over steps 3, 5, 10, 20 (prediction/compare/protocol.py).
+"""
+
+NOTES = {
+    "validation": "This is the validation week: each model has been scored on it once already; please do not tune on it.",
+    "tune": "This is the tuning week, the one the settings were chosen on, so the model's scores here are slightly flattering.",
+    "fit": "IN-SAMPLE: these are the days the models were fitted on, so every score flatters them (the most flexible "
+           "models most). Read it only against the validation file, as the gap between training data and new data.",
+}
+
+
+def check(name: str, got: dict, split: str, model: str) -> None:
+    """Per-step averages of a validation file against the stored validation result."""
+    if split == "compare":
+        done = os.path.join("prediction/compare/results/next_tool", f"{model}.json")
+        if not os.path.exists(done):
+            print(f"  (no {done}, so {model} was not checked against a stored result)")
+            return
+        stored = json.load(open(done))["summary"]["brier"]
+        mean = float(np.mean([v["model"] for v in got.values()]))
+        print(f"  check next_tool_{model}: step-averaged Brier {mean:.5f}, stored validation result {stored:.5f} "
+              f"({'equal' if abs(mean - stored) < 1e-4 else 'DIFFERENT: this is not the model that was validated'})")
+        return
+    folder = {"next_tool": "tools16w", "tool_duration": "duration16w", "time_left": "session16w"}[name]
+    done = os.path.join("data/freeinference", folder, "validation_done.json")
+    if not os.path.exists(done):
+        print(f"  (no {done} here, so {name} was not checked against reported scores)")
+        return
+    stored = json.load(open(done))
+    stored = stored["rem_path_s"]["turns"] if name == "time_left" else stored["steps"]
+    worst = 0.0
+    for t, v in got.items():
+        s = stored[str(t)]
+        sm, sb = (s["model"]["brier"], s["base"]["brier"]) if name == "next_tool" else (s["model"], s["base"])
+        worst = max(worst, abs(v["model"] - sm), abs(v["base"] - sb))
+        assert v["n"] == s["n"], (name, t, v["n"], s["n"])
+    print(f"  check {name}: per-step averages equal the reported validation scores (largest difference {worst:.2e})")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--week", choices=["tune", "validation"], default="tune")
+    ap.add_argument("--split", choices=["16w", "compare"], default="16w",
+                    help="16w: predictors 1-3 on their own weeks; compare: a next-tool model of prediction/compare")
+    ap.add_argument("--week", choices=["tune", "validation", "fit"], default="tune")
+    ap.add_argument("--model", default=None, help="with --split compare: a next_tool config (default gbt_next_tool)")
     ap.add_argument("--all-steps", action="store_true", help="every request or turn, not only the gated decision steps")
     ap.add_argument("--only", choices=["next_tool", "tool_duration", "time_left"], default=None)
     args = ap.parse_args()
-    train_days, test_days = windows(args.week)
-    out = os.path.join(OUT, args.week)
+    if args.split == "16w" and args.model:
+        ap.error("--model needs --split compare (the 16-week files use the predictors' frozen settings)")
+    if args.split == "compare" and args.only not in (None, "next_tool"):
+        ap.error("--split compare covers next_tool only so far")
+    train_days, test_days = windows(args.week, args.split)
+    out = os.path.join(OUT, args.week) if args.split == "16w" else os.path.join(OUT, "compare", args.week)
     os.makedirs(out, exist_ok=True)
     if args.week == "validation":
         print("WARNING: this is the validation week. Each model has already been scored on it once; do not tune on these rows.")
-    print(f"week {args.week}: test {test_days[0]} to {test_days[-1]}, models fitted on {train_days[0]} to {train_days[-1]}")
+    if args.week == "fit":
+        print("NOTE: in-sample. These are the models' own training days; every score flatters them.")
+    print(f"split {args.split}, week {args.week}: test {test_days[0]} to {test_days[-1]}, models fitted on {train_days[0]} to {train_days[-1]}")
+    note = NOTES[args.week]
+    if args.split == "compare":
+        model = args.model or "gbt_next_tool"
+        got = next_tool_compare(out, args.week, args.all_steps, model)
+        open(os.path.join(out, "README.md"), "w").write(README_COMPARE.format(
+            week=args.week, first=test_days[0], last=test_days[-1], train=f"{train_days[0]} to {train_days[-1]}", note=note,
+            steps="steps 3, 5, 10, 20" if not args.all_steps else "every step"))
+        if args.week == "validation" and not args.all_steps:
+            check("next_tool", got, "compare", model)
+        return
     runs = {"next_tool": next_tool, "tool_duration": tool_duration, "time_left": time_left}
     got = {name: fn(out, args.week, args.all_steps) for name, fn in runs.items() if args.only in (None, name)}
     steps = "steps 3, 5, 10, 20 / steps 1, 2, 5, 10, 20 / turns 0, 1, 2, 5" if not args.all_steps else "every step and turn"
-    note = ("This is the validation week: each model has been scored on it once already (see validation_done.json); please do not tune on it."
-            if args.week == "validation" else "This is the tuning week, the one the settings were chosen on, so the model's scores here are slightly flattering.")
+    if args.week == "validation":
+        note = NOTES["validation"].replace("once already;", "once already (see validation_done.json);")
     open(os.path.join(out, "README.md"), "w").write(README.format(
         week=args.week, first=test_days[0], last=test_days[-1], train=f"{train_days[0]} to {train_days[-1]}", note=note, steps=steps))
     if args.week == "validation" and not args.all_steps:
-        for name, folder, key in (("next_tool", "tools16w", "steps"), ("tool_duration", "duration16w", "steps"), ("time_left", "session16w", "turns")):
-            if name not in got:
-                continue
-            done = os.path.join("data/freeinference", folder, "validation_done.json")
-            if not os.path.exists(done):
-                print(f"  (no {done} here, so {name} was not checked against reported scores)")
-                continue
-            stored = json.load(open(done))
-            stored = stored["rem_path_s"]["turns"] if name == "time_left" else stored["steps"]
-            worst = 0.0
-            for t, v in got[name].items():
-                s = stored[str(t)]
-                sm, sb = (s["model"]["brier"], s["base"]["brier"]) if name == "next_tool" else (s["model"], s["base"])
-                worst = max(worst, abs(v["model"] - sm), abs(v["base"] - sb))
-                assert v["n"] == s["n"], (name, t, v["n"], s["n"])
-            print(f"  check {name}: per-step averages equal the reported validation scores (largest difference {worst:.2e})")
+        for name, v in got.items():
+            check(name, v, "16w", "")
 
 
 if __name__ == "__main__":
