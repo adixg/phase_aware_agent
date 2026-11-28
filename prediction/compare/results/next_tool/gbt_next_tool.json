@@ -1,0 +1,43 @@
+{
+ "model": "gbt_next_tool",
+ "task": "next_tool",
+ "role": "challenger",
+ "settings": {
+  "learning_rate": 0.05,
+  "max_leaf_nodes": 31,
+  "max_iter": 1000,
+  "min_samples_leaf": 100,
+  "l2_regularization": 1.0
+ },
+ "validated_on": [
+  "2026-08-23",
+  "2026-09-01"
+ ],
+ "commit": "3d0c65b",
+ "summary": {
+  "rows": 24864,
+  "primary": 0.7023983823678985,
+  "brier": 0.7023983823678985,
+  "logloss": 1.7437576741778391,
+  "top1": 0.4619034315964159,
+  "top3": 0.7291991258688885,
+  "calibration_error_top1": 0.004873477947321264
+ },
+ "vs_baseline": {
+  "against": "prev_tool_table",
+  "reduction": 0.08770967032879085,
+  "ci": [
+   0.08185351648984376,
+   0.09372722817010967
+  ]
+ },
+ "vs_reference": {
+  "against": "table_next_tool",
+  "reduction": 0.029057915614189384,
+  "ci": [
+   0.02520350408928083,
+   0.03298122877814089
+  ]
+ },
+ "rows_file": "data/freeinference/compare/next_tool/gbt_next_tool.csv"
+}
