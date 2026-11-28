@@ -1,0 +1,40 @@
+{
+ "model": "softmax_next_tool",
+ "task": "next_tool",
+ "role": "challenger",
+ "settings": {
+  "features": "pairs",
+  "C": 0.1
+ },
+ "validated_on": [
+  "2026-08-23",
+  "2026-09-01"
+ ],
+ "commit": "8ee2dc0",
+ "summary": {
+  "rows": 24864,
+  "primary": 0.7215176245648753,
+  "brier": 0.7215176245648753,
+  "logloss": 1.7939450133300354,
+  "top1": 0.443064301685517,
+  "top3": 0.716733878597761,
+  "calibration_error_top1": 0.021950225645799692
+ },
+ "vs_baseline": {
+  "against": "prev_tool_table",
+  "reduction": 0.06286035820749458,
+  "ci": [
+   0.05770262637942261,
+   0.0682571671933587
+  ]
+ },
+ "vs_reference": {
+  "against": "table_next_tool",
+  "reduction": 0.0026328959617781533,
+  "ci": [
+   -0.0008775447486749438,
+   0.0060080905149038355
+  ]
+ },
+ "rows_file": "data/freeinference/compare/next_tool/softmax_next_tool.csv"
+}

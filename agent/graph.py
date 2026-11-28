@@ -17,7 +17,7 @@ from typing import Callable, Optional, TypedDict
 from langgraph.graph import END, StateGraph
 
 from agent.common import _ACTION_RE, AgentResult, _safe_eval
-from agent.llm_backend import LAST_STEP_NOTE, Generation, LLMBackend
+from agent.llm_backend import LAST_STEP_NOTE, ContextOverflow, Generation, LLMBackend
 from agent.retriever import LocalRetriever
 from serving.instrumentation.phases import Phase
 from serving.instrumentation.tracer import Tracer
@@ -40,13 +40,13 @@ def _norm_query(q: str) -> str:
 
 
 @contextmanager
-def _slot(tracer: Tracer, slots: threading.Semaphore | None, resource: str, step: int):
+def _slot(tracer: Tracer, slots: threading.Semaphore | None, wait_phase: Phase, resource: str, step: int):
     """Hold one of a shared pool's slots for the block. Time spent waiting for it is a
-    WAIT span (meta.resource says which pool), so queueing stays apart from service time."""
+    `wait_phase` span (WAIT_GPU / WAIT_CPU), so queueing stays apart from service time."""
     if slots is None:
         yield
         return
-    with tracer.phase(Phase.WAIT, step=step, resource=resource):
+    with tracer.phase(wait_phase, step=step, resource=resource):
         slots.acquire()
     try:
         yield
@@ -72,8 +72,8 @@ class LangGraphReActAgent:
         self.retriever = retriever
         self.max_steps = max_steps
         self.top_k = top_k   # passages per retrieve; one bad top hit derails multi-hop questions
-        # step -> seconds of emulated search-backend latency (agent.delay), traced as a
-        # RETRIEVE_DELAY span right after the RETRIEVE span of the real search
+        # step -> seconds of emulated search-backend latency (agent.delay), added inside
+        # each RETRIEVE span and recorded as meta.delay_s next to the measured meta.search_s
         self.retrieve_delay = retrieve_delay
         # Pools shared across jobs (see _slot): K retrieval workers, held for the search plus
         # injected delay, and M LLM slots, held for one generation. None = unlimited.
@@ -111,11 +111,18 @@ class LangGraphReActAgent:
             last_step = step == self.max_steps - 1
             if last_step:  # prompt-only: the note never enters the transcript
                 prompt += "\n" + LAST_STEP_NOTE
-            with _slot(tracer, self.llm_slots, "llm_slot", step), \
+            with _slot(tracer, self.llm_slots, Phase.WAIT_GPU, "llm_slot", step), \
                     tracer.phase(Phase.LLM_GENERATE, step=step) as meta:
                 if last_step:
                     meta["last_step_note"] = True
-                out = self.llm.generate(prompt, step)
+                try:
+                    out = self.llm.generate(prompt, step)
+                except ContextOverflow as e:
+                    # Observations piled up past the context window (large --top-k): the
+                    # job ends here, unanswered, with its trace intact.
+                    meta["context_overflow"] = True
+                    meta["error"] = str(e)
+                    out = ""
                 if isinstance(out, Generation):
                     text = out.text
                     meta["prompt_tokens"] = out.prompt_tokens
@@ -149,6 +156,7 @@ class LangGraphReActAgent:
             return {"transcript": state["transcript"] + [turn], "tool": tool, "arg": arg, "repeat": repeat}
 
         def parse_error(state: AgentState) -> dict:
+            # also reached after a ContextOverflow (empty output, no action)
             return {"transcript": state["transcript"] + ["Observation: could not parse an action; stopping."]}
 
         def finish(state: AgentState) -> dict:
@@ -156,18 +164,21 @@ class LangGraphReActAgent:
 
         def retrieve(state: AgentState) -> dict:
             step, arg = state["step"], state["arg"]
-            # The worker slot covers the real search and the emulated backend latency;
-            # each gets its own span, so measured and injected time never mix.
-            with _slot(tracer, self.retrieve_slots, "retrieve_slot", step):
-                with tracer.phase(Phase.RETRIEVE, step=step, query=arg) as meta:
-                    hits = self.retriever.retrieve(arg, top_k=self.top_k)
-                    meta["top_doc"] = hits[0].doc_id if hits else None
-                    meta["score"] = hits[0].score if hits else 0.0
-                    meta["doc_ids"] = [h.doc_id for h in hits]
+            # One RETRIEVE span covers the real search and the emulated backend latency
+            # (both hold the worker slot); meta keeps the two apart: search_s is
+            # measured, delay_s injected.
+            with _slot(tracer, self.retrieve_slots, Phase.WAIT_CPU, "retrieve_slot", step), \
+                    tracer.phase(Phase.RETRIEVE, step=step, query=arg) as meta:
+                t0 = time.perf_counter()
+                hits = self.retriever.retrieve(arg, top_k=self.top_k)
+                meta["search_s"] = time.perf_counter() - t0
                 if self.retrieve_delay is not None:
                     delay = self.retrieve_delay(step)
-                    with tracer.phase(Phase.RETRIEVE_DELAY, step=step, delay_s=delay):
-                        time.sleep(delay)
+                    time.sleep(delay)
+                    meta["delay_s"] = delay
+                meta["top_doc"] = hits[0].doc_id if hits else None
+                meta["score"] = hits[0].score if hits else 0.0
+                meta["doc_ids"] = [h.doc_id for h in hits]
             observation = "\n".join(f"[{i}] {h.text}" for i, h in enumerate(hits, 1)) if hits else "No results found."
             return {**_observe(state, observation), "searched": state["searched"] + [_norm_query(arg)]}
 

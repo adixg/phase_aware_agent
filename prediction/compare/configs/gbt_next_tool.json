@@ -1,0 +1,50 @@
+{
+ "task": "next_tool",
+ "kind": "gbt_next_tool",
+ "role": "challenger",
+ "grid": [
+  {
+   "learning_rate": 0.05,
+   "max_leaf_nodes": 31,
+   "max_iter": 1000,
+   "min_samples_leaf": 100,
+   "l2_regularization": 1.0
+  },
+  {
+   "learning_rate": 0.05,
+   "max_leaf_nodes": 63,
+   "max_iter": 1000,
+   "min_samples_leaf": 100,
+   "l2_regularization": 1.0
+  },
+  {
+   "learning_rate": 0.05,
+   "max_leaf_nodes": 127,
+   "max_iter": 1000,
+   "min_samples_leaf": 100,
+   "l2_regularization": 1.0
+  },
+  {
+   "learning_rate": 0.1,
+   "max_leaf_nodes": 31,
+   "max_iter": 1000,
+   "min_samples_leaf": 100,
+   "l2_regularization": 1.0
+  },
+  {
+   "learning_rate": 0.1,
+   "max_leaf_nodes": 63,
+   "max_iter": 1000,
+   "min_samples_leaf": 100,
+   "l2_regularization": 1.0
+  },
+  {
+   "learning_rate": 0.1,
+   "max_leaf_nodes": 127,
+   "max_iter": 1000,
+   "min_samples_leaf": 100,
+   "l2_regularization": 1.0
+  }
+ ],
+ "notes": "Gradient-boosted trees (scikit-learn HistGradientBoostingClassifier; prediction/compare/models/gbt.py) on the raw features, categories native; learning rate in {0.05, 0.1} x leaves per tree in {31, 63, 127}; up to 1000 rounds with early stopping on a 10% slice of the fit rows. Written after a timing check on fit days only (fit to Jul 31, scored Aug 1-8), before any tuning-week score."
+}

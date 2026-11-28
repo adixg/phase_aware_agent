@@ -1,0 +1,15 @@
+{
+ "task": "time_left",
+ "kind": "table_time_left",
+ "role": "reference",
+ "grid": [
+  {
+   "levels": [
+    "histpath",
+    "harness"
+   ],
+   "strength": 20
+  }
+ ],
+ "notes": "Predictor 3 as frozen by its own test (tuned on Aug 9-15; analysis/dag/session_gates_16w.py)."
+}

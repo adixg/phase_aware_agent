@@ -1,0 +1,32 @@
+{
+ "task": "next_tool",
+ "kind": "softmax_next_tool",
+ "role": "challenger",
+ "grid": [
+  {
+   "features": "main",
+   "C": 0.1
+  },
+  {
+   "features": "main",
+   "C": 1.0
+  },
+  {
+   "features": "main",
+   "C": 10.0
+  },
+  {
+   "features": "pairs",
+   "C": 0.1
+  },
+  {
+   "features": "pairs",
+   "C": 1.0
+  },
+  {
+   "features": "pairs",
+   "C": 10.0
+  }
+ ],
+ "notes": "Multinomial logistic regression over every feature side by side (prediction/compare/models/softmax.py); main effects, or main effects plus previous-tool pairs; L2 strength C in {0.1, 1, 10}. Written before any score."
+}

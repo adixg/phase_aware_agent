@@ -1,0 +1,103 @@
+{
+  "model": "extra_trees_next_tool",
+  "task": "next_tool",
+  "role": "challenger",
+  "commit": "aa0170f",
+  "fit_on": [
+    "2026-05-17",
+    "2026-08-22"
+  ],
+  "fit_rows": 843425,
+  "versions": {
+    "catboost": "1.2.10",
+    "lightgbm": "4.7.0",
+    "scikit-learn": "1.7.2",
+    "numpy": "2.2.6",
+    "scipy": "1.15.3",
+    "pandas": "2.3.3",
+    "python": "3.10.21",
+    "platform": "macOS-15.6.1-arm64-arm-64bit"
+  },
+  "settings": {
+    "max_depth": 24,
+    "n_estimators": 96,
+    "min_samples_leaf": 24,
+    "max_features": 0.5,
+    "n_jobs": 5,
+    "random_state": 0
+  },
+  "validated_on": [
+    "2026-08-23",
+    "2026-09-01"
+  ],
+  "cohort": {
+    "key_label_sha256": "c07a3d39196294cd46b73d2b8aedfa803ee509220765dc2d5b5ef4772aeb263d",
+    "step_counts": {
+      "3": 9636,
+      "5": 7571,
+      "10": 4903,
+      "20": 2754
+    },
+    "sessions": 1978,
+    "classes": [
+      "Other",
+      "*Search",
+      "*Interpreter",
+      "Read",
+      "Edit",
+      "*File Ops",
+      "Write",
+      "*Network",
+      "*Wait/Poll",
+      "*Git/VCS",
+      "*Build/Test",
+      "Browser",
+      "*Packages",
+      "MCP",
+      "Ask User",
+      "Subagent",
+      "__none__"
+    ]
+  },
+  "summary": {
+    "rows": 24864,
+    "primary": 0.7115002452551344,
+    "brier": 0.7115002452551344,
+    "logloss": 1.797056072610006,
+    "top1": 0.45279460225593915,
+    "top3": 0.7146811374840147,
+    "calibration_error_top1": 0.00626558762481704
+  },
+  "per_step_brier": {
+    "3": 0.7165649653485331,
+    "5": 0.7086853355709497,
+    "10": 0.710881271094295,
+    "20": 0.7098694090067599
+  },
+  "fit_and_score_seconds": 336.4015724580004,
+  "vs_baseline": {
+    "against": "prev_tool_table",
+    "reduction": 0.07588291634415315,
+    "ci": [
+      0.0704761354892494,
+      0.08185067551910119
+    ]
+  },
+  "vs_reference": {
+    "against": "table_next_tool",
+    "reduction": 0.01648147426800331,
+    "ci": [
+      0.013506766385086072,
+      0.019395175902046233
+    ]
+  },
+  "vs_reconstructed_gbt": {
+    "against": "gbt_next_tool",
+    "reduction": -0.012954270260540024,
+    "ci": [
+      -0.016044343454826797,
+      -0.009590565205962203
+    ]
+  },
+  "rows_file": "data/freeinference/compare/next_tool/extra_trees_next_tool.csv"
+}

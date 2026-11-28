@@ -53,6 +53,7 @@ from agent.llm_backend import MockLLM, VLLMBackend, react_system_prompt
 from agent.retriever import DEFAULT_MODEL, EmbeddingRetriever, LocalRetriever, SentenceTransformerEmbedder
 from agent.run_one import mock_script, run_one
 from agent.workloads import get_workload, pool_documents
+from serving.instrumentation.clock import now
 from serving.instrumentation.vllm_metrics import MetricsPoller
 
 
@@ -102,6 +103,8 @@ def run_label(args, model: str | None, num_tasks: int) -> str:
     parts = [name, f"{args.tasks}{num_tasks}", arrivals, delay, retriever]
     if args.retrieve_workers:
         parts.insert(4, f"w{args.retrieve_workers}")
+    if args.top_k != 3:
+        parts.insert(4, f"k{args.top_k}")
     if args.llm_slots:
         parts.insert(4, f"llm{args.llm_slots}")
     if args.repetition_penalty != 1.0:
@@ -143,6 +146,11 @@ def main() -> None:
     p.add_argument("--no-thinking", action="store_true",
                    help="turn off a hybrid model's <think> block (Qwen3: enable_thinking=False)")
     p.add_argument("--retriever", choices=["bow", "embedding"], default="bow")
+    p.add_argument("--top-k", type=int, default=3,
+                   help="passages per retrieve (~150 tokens each): the observation-size knob. Every "
+                        "observation stays in the transcript, so prompts and KV cache grow ~K*150 "
+                        "tokens per retrieval; a job whose prompt outgrows the context window ends "
+                        "unanswered (llm span meta.context_overflow)")
     p.add_argument("--embedding-model", default=DEFAULT_MODEL)
     p.add_argument("--embedding-device", choices=["cpu", "cuda"], default="cpu",
                    help="where query/passage embedding runs; cpu keeps it off the vLLM GPU")
@@ -178,6 +186,8 @@ def main() -> None:
         p.error("--arrival-rate must be > 0, and replaces --concurrency (open vs closed loop)")
     if args.arrival_cv <= 0:
         p.error("--arrival-cv must be > 0")
+    if args.top_k < 1:
+        p.error("--top-k must be >= 1")
     if args.retrieve_workers < 0 or args.llm_slots < 0:
         p.error("--retrieve-workers and --llm-slots must be >= 0")
     try:
@@ -226,7 +236,7 @@ def main() -> None:
         "arrival_rate": args.arrival_rate,
         "arrival_cv": args.arrival_cv if args.arrival_rate else None,
         "job_order": "dataset" if args.dataset_order else "shuffled",
-        "started_at": time.time(),
+        "started_at": now(),
         "host": socket.gethostname(),
         "gpu": gpu_name(),
         "git_commit": git_commit(),
@@ -235,6 +245,7 @@ def main() -> None:
         "decoding": backend.decoding if args.llm == "vllm" else None,
         "task_set": args.tasks,
         "retrieve_delay": args.retrieve_delay,
+        "top_k": args.top_k,
         "retrieve_workers": args.retrieve_workers or None,
         "llm_slots": args.llm_slots or None,
         "embedding_device": embedding_device,
@@ -269,16 +280,16 @@ def main() -> None:
         job_id = task.task_id.replace("/", "_")
         llm = backend if args.llm == "vllm" else MockLLM(mock_script(task))
         delay = job_delay(delay_sampler, args.seed, job_id) if delay_sampler else None
-        t0 = time.time()
+        t0 = now()
         try:
             res = run_one(task, run_dir / f"{job_id}.jsonl", workload=workload, job_id=job_id,
-                          llm=llm, retriever=retriever, max_steps=args.max_steps, retrieve_delay=delay,
-                          retrieve_slots=slots, llm_slots=llm_slots)
+                          llm=llm, retriever=retriever, max_steps=args.max_steps, top_k=args.top_k,
+                          retrieve_delay=delay, retrieve_slots=slots, llm_slots=llm_slots)
             entry = {k: res[k] for k in ("job_id", "success", "correct", "answer")}
         except Exception as e:
             entry = {"job_id": job_id, "error": f"{type(e).__name__}: {e}"}
             traceback.print_exc()
-        t1 = time.time()
+        t1 = now()
         entry.update(start_ts=t0, end_ts=t1, wall_s=round(t1 - t0, 3))
         if arrival_ts is not None:   # open loop: completion time counts from arrival
             entry.update(arrival_ts=arrival_ts, jct_s=round(t1 - arrival_ts, 3))
@@ -293,11 +304,11 @@ def main() -> None:
         if args.arrival_rate:
             # gamma gaps with mean 1/R and the given CV (shape 1/CV^2); CV 1 = exponential = Poisson
             rng, shape = random.Random(f"{args.seed}:arrivals"), 1 / args.arrival_cv ** 2
-            t0, offset = time.time(), 0.0
+            t0, offset = now(), 0.0
             with ThreadPoolExecutor(max_workers=len(tasks)) as pool_:   # a thread per job: no cap
                 futures = []
                 for task in tasks:
-                    time.sleep(max(0.0, t0 + offset - time.time()))
+                    time.sleep(max(0.0, t0 + offset - now()))
                     futures.append(pool_.submit(run_job, task, t0 + offset))
                     offset += rng.gammavariate(shape, 1 / (args.arrival_rate * shape))
                 for f in futures:
@@ -315,7 +326,7 @@ def main() -> None:
             manifest["metrics_errors"] = poller.errors
 
     jobs = manifest["jobs"]
-    manifest["finished_at"] = time.time()
+    manifest["finished_at"] = now()
     manifest["num_succeeded"] = sum(1 for j in jobs if j.get("success"))
     manifest["num_correct"] = sum(1 for j in jobs if j.get("correct"))
     manifest["num_errors"] = sum(1 for j in jobs if "error" in j)

@@ -1,0 +1,105 @@
+{
+  "model": "catboost_next_tool",
+  "task": "next_tool",
+  "role": "challenger",
+  "commit": "aa0170f",
+  "fit_on": [
+    "2026-05-17",
+    "2026-08-22"
+  ],
+  "fit_rows": 843425,
+  "versions": {
+    "catboost": "1.2.10",
+    "lightgbm": "4.7.0",
+    "scikit-learn": "1.7.2",
+    "numpy": "2.2.6",
+    "scipy": "1.15.3",
+    "pandas": "2.3.3",
+    "python": "3.10.21",
+    "platform": "macOS-15.6.1-arm64-arm-64bit"
+  },
+  "settings": {
+    "depth": 8,
+    "iterations": 220,
+    "learning_rate": 0.15,
+    "thread_count": 5,
+    "random_seed": 0,
+    "one_hot_max_size": 32,
+    "max_ctr_complexity": 1,
+    "border_count": 32
+  },
+  "validated_on": [
+    "2026-08-23",
+    "2026-09-01"
+  ],
+  "cohort": {
+    "key_label_sha256": "c07a3d39196294cd46b73d2b8aedfa803ee509220765dc2d5b5ef4772aeb263d",
+    "step_counts": {
+      "3": 9636,
+      "5": 7571,
+      "10": 4903,
+      "20": 2754
+    },
+    "sessions": 1978,
+    "classes": [
+      "Other",
+      "*Search",
+      "*Interpreter",
+      "Read",
+      "Edit",
+      "*File Ops",
+      "Write",
+      "*Network",
+      "*Wait/Poll",
+      "*Git/VCS",
+      "*Build/Test",
+      "Browser",
+      "*Packages",
+      "MCP",
+      "Ask User",
+      "Subagent",
+      "__none__"
+    ]
+  },
+  "summary": {
+    "rows": 24864,
+    "primary": 0.7047316492086801,
+    "brier": 0.7047316492086801,
+    "logloss": 1.7453437393610516,
+    "top1": 0.45964161845980916,
+    "top3": 0.7284111752711013,
+    "calibration_error_top1": 0.008840874427250645
+  },
+  "per_step_brier": {
+    "3": 0.7081044209049178,
+    "5": 0.7044201630105729,
+    "10": 0.7035467854997864,
+    "20": 0.7028552274194438
+  },
+  "fit_and_score_seconds": 185.29809720899993,
+  "vs_baseline": {
+    "against": "prev_tool_table",
+    "reduction": 0.0846708412975555,
+    "ci": [
+      0.07913398362695628,
+      0.09029574237040718
+    ]
+  },
+  "vs_reference": {
+    "against": "table_next_tool",
+    "reduction": 0.02583363978966463,
+    "ci": [
+      0.02272648854620714,
+      0.028927822060811313
+    ]
+  },
+  "vs_reconstructed_gbt": {
+    "against": "gbt_next_tool",
+    "reduction": -0.003320193891892198,
+    "ci": [
+      -0.005359525157063743,
+      -0.001232844524930983
+    ]
+  },
+  "rows_file": "data/freeinference/compare/next_tool/catboost_next_tool.csv"
+}

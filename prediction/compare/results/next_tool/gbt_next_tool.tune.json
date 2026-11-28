@@ -1,0 +1,78 @@
+{
+ "model": "gbt_next_tool",
+ "task": "next_tool",
+ "tuned_on": [
+  "2026-08-16",
+  "2026-08-22"
+ ],
+ "tried": [
+  {
+   "settings": {
+    "learning_rate": 0.05,
+    "max_leaf_nodes": 31,
+    "max_iter": 1000,
+    "min_samples_leaf": 100,
+    "l2_regularization": 1.0
+   },
+   "brier": 0.7032120532234685
+  },
+  {
+   "settings": {
+    "learning_rate": 0.05,
+    "max_leaf_nodes": 63,
+    "max_iter": 1000,
+    "min_samples_leaf": 100,
+    "l2_regularization": 1.0
+   },
+   "brier": 0.7041203583992672
+  },
+  {
+   "settings": {
+    "learning_rate": 0.05,
+    "max_leaf_nodes": 127,
+    "max_iter": 1000,
+    "min_samples_leaf": 100,
+    "l2_regularization": 1.0
+   },
+   "brier": 0.7042850115642683
+  },
+  {
+   "settings": {
+    "learning_rate": 0.1,
+    "max_leaf_nodes": 31,
+    "max_iter": 1000,
+    "min_samples_leaf": 100,
+    "l2_regularization": 1.0
+   },
+   "brier": 0.7039046376022814
+  },
+  {
+   "settings": {
+    "learning_rate": 0.1,
+    "max_leaf_nodes": 63,
+    "max_iter": 1000,
+    "min_samples_leaf": 100,
+    "l2_regularization": 1.0
+   },
+   "brier": 0.7045321782142347
+  },
+  {
+   "settings": {
+    "learning_rate": 0.1,
+    "max_leaf_nodes": 127,
+    "max_iter": 1000,
+    "min_samples_leaf": 100,
+    "l2_regularization": 1.0
+   },
+   "brier": 0.7038438440761157
+  }
+ ],
+ "chosen": {
+  "learning_rate": 0.05,
+  "max_leaf_nodes": 31,
+  "max_iter": 1000,
+  "min_samples_leaf": 100,
+  "l2_regularization": 1.0
+ },
+ "commit": "3d0c65b"
+}
