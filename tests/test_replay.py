@@ -437,3 +437,65 @@ def test_shared_prefill_queues_prompts_on_one_gpu():
         assert sim.prefill_wait == (1.0 if shared else 0.0)
     assert ends[False] == pytest.approx([1.1, 1.1])
     assert ends[True] == pytest.approx([1.1, 2.1])
+
+
+def test_burst_squeezes_starts_toward_the_window_start():
+    """Window 600 s, burst 4: a start at 500 s moves to 125 s, one at 700 s to 625 s; burst 1 keeps both."""
+    from analysis.replay.sim import Config, Profile, Simulator, arrival_time, build_sessions
+    prof = Profile(decode_ms=10.0, prefill_ms=1.0)
+    raw = [{"sid": s, "start": t, "requests": [{"prompt": 100, "lcp": 0, "completion": 10, "append": False,
+                                                 "user": True, "cat": "__none__", "gap": None}]}
+           for s, t in (("a", 0.0), ("b", 500e3), ("c", 700e3))]   # ms
+    sessions = build_sessions(raw, prof, unit="session")
+    for burst, want in ((1.0, [0.0, 500.0, 700.0]), (4.0, [0.0, 125.0, 625.0])):
+        cfg = Config(slots=4, kv_tokens=1e6, profile=prof, deadline_mode="proportional", slack=10.0,
+                     burst=burst, burst_window_s=600.0)
+        assert [arrival_time(s.arrival, cfg) for s in sessions] == pytest.approx(want)
+        sim = Simulator(sessions, cfg).run()
+        assert sorted(t.arrival for t in sim.turns) == pytest.approx(want)
+    with pytest.raises(ValueError):
+        arrival_time(1.0, Config(slots=1, kv_tokens=1e6, profile=prof, burst=0.5))
+
+
+def test_peak_sizing_puts_the_busiest_hour_at_the_target():
+    """Ten sessions in the first trace hour and one in each of the next nine, 1000 s of work each: sized for the
+    peak, the busiest hour's work is as near the target share of the slots as whole sessions allow, never over it;
+    sized for the mean, that hour is overloaded."""
+    pytest.importorskip("numpy")
+    from collections import Counter
+    from analysis.replay.burst_eval import find_compress_peak
+    from analysis.replay.run_gate import find_compress
+    prof = Profile(decode_ms=10.0, prefill_ms=0.0)
+    starts = [i * 300e3 for i in range(10)] + [3600e3 * h + 1e3 for h in range(1, 10)]
+    raw = [{"sid": f"s{i}", "start": t, "requests": [{"prompt": 0, "lcp": 0, "completion": 100_000, "append": False,
+                                                   "user": True, "cat": "__none__", "gap": None}]}
+           for i, t in enumerate(starts)]
+    sessions = build_sessions(raw, prof, unit="session")
+    peak = lambda c: max(Counter(int(s.arrival / c // 3600) for s in sessions).values()) * 1000.0 / 3600
+    c, _ = find_compress_peak(sessions, slots=1, target=0.6)   # reachable peaks: 1000 s x sessions / 3600
+    assert peak(c) == pytest.approx(2000 / 3600)                # the most under the target: two per hour
+    cm, _ = find_compress(sessions, slots=1, target=0.6)
+    assert peak(cm) > 1.0
+
+
+def test_copilot_record_orders_calls_by_start_and_reads_gaps_and_tools():
+    """A call's timestamp is its end: start = timestamp - duration. The prefix is the cached count, capped at the
+    previous prompt + completion; the gap runs to the next start; cat is the slowest tool in that gap."""
+    from collections import Counter
+    from analysis.replay.extract_copilot import session_record
+
+    def call(end, dur, prompt, cached, completion, who):
+        return {"timestamp": end, "duration_ms": dur, "initiator_type": who, "model": "Model A",
+                "tokens": {"prompt": prompt, "completion": completion, "cached": cached}}
+    s = {"session_id": "x", "turns": [{
+        "llm_calls": [call("2026-06-02T10:00:05.000Z", 5000, 1000, 900, 50, "user"),
+                      call("2026-06-02T10:00:10.000Z", 4000, 1200, 5000, 30, "agent")],
+        "tool_batches": [{"timestamp": "2026-06-02T10:00:05.100Z", "duration_ms": 800, "function_calls": [
+            {"name": "get_file", "duration_ms": 100}, {"name": "run_in_terminal", "duration_ms": 700}]}]}]}
+    rec = session_record(s, Counter())
+    a, b = rec["requests"]
+    assert rec["start"] == a["start"] and b["start"] - a["start"] == 6000
+    assert a["lcp"] == 0 and b["lcp"] == 1050            # capped at 1000 + 50, not the 5000 cached
+    assert a["gap"] == 1000 and b["gap"] is None
+    assert a["cat"] == "run_in_terminal" and a["n_tools"] == 2 and b["cat"] == "__none__"
+    assert a["user"] and not b["user"]

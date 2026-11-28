@@ -227,6 +227,17 @@ def estimate_remaining(r: Req, p: Policy, cheap: Cheap, profile: Profile) -> flo
     return current + (n - 1) * (service + gap)
 
 
+def arrival_time(t: float, cfg: "Config") -> float:
+    """When a session starts in the simulation: compressed, then squeezed toward its window's start."""
+    t /= cfg.compress
+    if cfg.burst == 1.0:
+        return t
+    if cfg.burst < 1.0:
+        raise ValueError(f"burst {cfg.burst}: use 1 (as recorded) or more")
+    k = math.floor(t / cfg.burst_window_s) * cfg.burst_window_s
+    return k + (t - k) / cfg.burst
+
+
 @dataclass
 class Config:
     slots: int
@@ -239,6 +250,10 @@ class Config:
     slack: float = 2.0
     seed: int = 0
     compress: float = 1.0            # session start offsets are divided by this
+    # Burstier arrivals, same sessions and mean load: the (compressed) timeline is cut into windows of
+    # burst_window_s and each window's session starts are squeezed into its first 1/burst; 1 = as recorded
+    burst: float = 1.0
+    burst_window_s: float = 600.0
     closed: int | None = None        # at most this many sessions alive; arrivals are ignored
     preempt: str = "none"            # none, or priority: a waiting request that does not fit may
                                      # preempt running ones the policy ranks below it
@@ -355,7 +370,7 @@ class Simulator:
         cfg = self.cfg
         if cfg.closed is None:
             for st in self.states:
-                self._push(st.s.arrival / cfg.compress, "ready", st)
+                self._push(arrival_time(st.s.arrival, cfg), "ready", st)
         else:
             self.pending = list(range(len(self.states) - 1, -1, -1))
             for _ in range(min(cfg.closed, len(self.states))):

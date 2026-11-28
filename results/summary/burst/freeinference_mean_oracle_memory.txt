@@ -1,0 +1,287 @@
+2026-07-15 load 0.9: 102 sessions, starts per minute over the mean (p95 / peak): burst 1 3.2/6.4, burst 4 4.5/12.8, burst 16 8.4/19.3
+2026-07-18 load 0.9: 103 sessions, starts per minute over the mean (p95 / peak): burst 1 3.7/5.6, burst 4 7.1/8.9, burst 16 8.8/26.4
+2026-07-22 load 0.9: 126 sessions, starts per minute over the mean (p95 / peak): burst 1 5.3/8.0, burst 4 7.4/12.3, burst 16 7.2/31.3
+2026-07-25 load 0.9: 92 sessions, starts per minute over the mean (p95 / peak): burst 1 3.4/6.8, burst 4 5.7/11.3, burst 16 6.6/24.1
+2026-07-29 load 0.9: 84 sessions, starts per minute over the mean (p95 / peak): burst 1 4.0/5.9, burst 4 4.7/9.4, burst 16 10.1/16.1
+2026-08-01 load 0.9: 129 sessions, starts per minute over the mean (p95 / peak): burst 1 2.9/7.2, burst 4 5.6/9.9, burst 16 11.2/23.9
+2026-08-05 load 0.9: 186 sessions, starts per minute over the mean (p95 / peak): burst 1 3.9/7.9, burst 4 5.8/15.6, burst 16 9.7/29.1
+7938 runs
+  50/7938
+  100/7938
+  150/7938
+  200/7938
+  250/7938
+  300/7938
+  350/7938
+  400/7938
+  450/7938
+  500/7938
+  550/7938
+  600/7938
+  650/7938
+  700/7938
+  750/7938
+  800/7938
+  850/7938
+  900/7938
+  950/7938
+  1000/7938
+  1050/7938
+  1100/7938
+  1150/7938
+  1200/7938
+  1250/7938
+  1300/7938
+  1350/7938
+  1400/7938
+  1450/7938
+  1500/7938
+  1550/7938
+  1600/7938
+  1650/7938
+  1700/7938
+  1750/7938
+  1800/7938
+  1850/7938
+  1900/7938
+  1950/7938
+  2000/7938
+  2050/7938
+  2100/7938
+  2150/7938
+  2200/7938
+  2250/7938
+  2300/7938
+  2350/7938
+  2400/7938
+  2450/7938
+  2500/7938
+  2550/7938
+  2600/7938
+  2650/7938
+  2700/7938
+  2750/7938
+  2800/7938
+  2850/7938
+  2900/7938
+  2950/7938
+  3000/7938
+  3050/7938
+  3100/7938
+  3150/7938
+  3200/7938
+  3250/7938
+  3300/7938
+  3350/7938
+  3400/7938
+  3450/7938
+  3500/7938
+  3550/7938
+  3600/7938
+  3650/7938
+  3700/7938
+  3750/7938
+  3800/7938
+  3850/7938
+  3900/7938
+  3950/7938
+  4000/7938
+  4050/7938
+  4100/7938
+  4150/7938
+  4200/7938
+  4250/7938
+  4300/7938
+  4350/7938
+  4400/7938
+  4450/7938
+  4500/7938
+  4550/7938
+  4600/7938
+  4650/7938
+  4700/7938
+  4750/7938
+  4800/7938
+  4850/7938
+  4900/7938
+  4950/7938
+  5000/7938
+  5050/7938
+  5100/7938
+  5150/7938
+  5200/7938
+  5250/7938
+  5300/7938
+  5350/7938
+  5400/7938
+  5450/7938
+  5500/7938
+  5550/7938
+  5600/7938
+  5650/7938
+  5700/7938
+  5750/7938
+  5800/7938
+  5850/7938
+  5900/7938
+  5950/7938
+  6000/7938
+  6050/7938
+  6100/7938
+  6150/7938
+  6200/7938
+  6250/7938
+  6300/7938
+  6350/7938
+  6400/7938
+  6450/7938
+  6500/7938
+  6550/7938
+  6600/7938
+  6650/7938
+  6700/7938
+  6750/7938
+  6800/7938
+  6850/7938
+  6900/7938
+  6950/7938
+  7000/7938
+  7050/7938
+  7100/7938
+  7150/7938
+  7200/7938
+  7250/7938
+  7300/7938
+  7350/7938
+  7400/7938
+  7450/7938
+  7500/7938
+  7550/7938
+  7600/7938
+  7650/7938
+  7700/7938
+  7750/7938
+  7800/7938
+  7850/7938
+  7900/7938
+  7938/7938
+
+load 0.9, pool 1,000,000 tokens, CPU tier 1x, shared link: smallest deadline scale for 95% on time (- = not reached on the grid)
+  scheduler                             burst 1     burst 4     burst 16  
+  EDF + LRU                                   3.09        3.32        3.56
+  oracle SRPT                                 2.80        2.99        2.94
+  EDF + oracle eviction                       2.91        2.99        3.60
+  EDF + preemption                            4.12        4.29        4.38
+  oracle SRPT + oracle eviction               2.81        2.95        2.91
+  oracle LLF + oracle eviction                2.80        2.85        2.92
+  oracle LLF + oracle evict + preempt         4.07        4.19        4.28
+
+load 0.9, pool 1,000,000 tokens, CPU tier 1x, shared link: smallest deadline scale for 99% on time (- = not reached on the grid)
+  scheduler                             burst 1     burst 4     burst 16  
+  EDF + LRU                                   4.72        4.81        4.84
+  oracle SRPT                                 4.94        4.92        4.81
+  EDF + oracle eviction                       4.62        4.77        4.84
+  EDF + preemption                            6.22        6.88        6.79
+  oracle SRPT + oracle eviction               4.84        4.83        4.78
+  oracle LLF + oracle eviction                4.42        4.51        4.77
+  oracle LLF + oracle evict + preempt         6.70        6.51        6.93
+
+load 0.9, pool 1,000,000 tokens, CPU tier 3.2x, shared link: smallest deadline scale for 95% on time (- = not reached on the grid)
+  scheduler                             burst 1     burst 4     burst 16  
+  EDF + LRU                                   1.76        1.95        2.21
+  oracle SRPT                                 1.65        1.94        2.06
+  EDF + oracle eviction                       1.74        1.95        2.21
+  EDF + preemption                            2.61        2.72        2.80
+  oracle SRPT + oracle eviction               1.64        1.94        1.99
+  oracle LLF + oracle eviction                1.55        1.94        1.98
+  oracle LLF + oracle evict + preempt         2.26        2.45        2.73
+
+load 0.9, pool 1,000,000 tokens, CPU tier 3.2x, shared link: smallest deadline scale for 99% on time (- = not reached on the grid)
+  scheduler                             burst 1     burst 4     burst 16  
+  EDF + LRU                                   2.62        2.70        2.86
+  oracle SRPT                                 2.41        2.75        2.86
+  EDF + oracle eviction                       2.57        2.72        2.86
+  EDF + preemption                            3.14        4.30        4.29
+  oracle SRPT + oracle eviction               2.53        2.75        2.85
+  oracle LLF + oracle eviction                2.28        2.67        2.82
+  oracle LLF + oracle evict + preempt         2.91        3.68        3.79
+
+load 0.9, pool 1,000,000 tokens, recompute: smallest deadline scale for 95% on time (- = not reached on the grid)
+  scheduler                             burst 1     burst 4     burst 16  
+  EDF + LRU                                   5.70        6.04        6.07
+  oracle SRPT                                 5.34        5.29        5.41
+  EDF + oracle eviction                       5.43        5.53        5.75
+  EDF + preemption                            8.05        8.40        7.92
+  oracle SRPT + oracle eviction               5.25        4.91        5.08
+  oracle LLF + oracle eviction                4.84        4.83        4.88
+  oracle LLF + oracle evict + preempt         6.72        7.12        7.27
+
+load 0.9, pool 1,000,000 tokens, recompute: smallest deadline scale for 99% on time (- = not reached on the grid)
+  scheduler                             burst 1     burst 4     burst 16  
+  EDF + LRU                                   7.66        7.66        7.72
+  oracle SRPT                                 7.95        9.35        8.54
+  EDF + oracle eviction                       7.49        7.57        7.61
+  EDF + preemption                           11.21       11.38       11.40
+  oracle SRPT + oracle eviction               7.95        7.74        7.77
+  oracle LLF + oracle eviction                7.39        7.26        7.39
+  oracle LLF + oracle evict + preempt        10.63       10.86       11.04
+
+load 0.9, pool 2,000,000 tokens, CPU tier 1x, shared link: smallest deadline scale for 95% on time (- = not reached on the grid)
+  scheduler                             burst 1     burst 4     burst 16  
+  EDF + LRU                                   1.71        1.93        1.98
+  oracle SRPT                                 1.72        2.04        2.02
+  EDF + oracle eviction                       1.68        1.88        2.14
+  EDF + preemption                            1.80        1.94        2.24
+  oracle SRPT + oracle eviction               1.69        1.93        2.02
+  oracle LLF + oracle eviction                1.72        1.88        1.97
+  oracle LLF + oracle evict + preempt         1.78        1.93        2.08
+
+load 0.9, pool 2,000,000 tokens, CPU tier 1x, shared link: smallest deadline scale for 99% on time (- = not reached on the grid)
+  scheduler                             burst 1     burst 4     burst 16  
+  EDF + LRU                                   2.19        2.54        2.76
+  oracle SRPT                                 1.98        2.81        2.83
+  EDF + oracle eviction                       1.97        2.15        2.85
+  EDF + preemption                            2.50        2.63        2.85
+  oracle SRPT + oracle eviction               1.95        2.63        2.80
+  oracle LLF + oracle eviction                1.99        1.99        2.72
+  oracle LLF + oracle evict + preempt         2.59        2.60        2.82
+
+load 0.9, pool 2,000,000 tokens, CPU tier 3.2x, shared link: smallest deadline scale for 95% on time (- = not reached on the grid)
+  scheduler                             burst 1     burst 4     burst 16  
+  EDF + LRU                                   1.28        1.72        1.88
+  oracle SRPT                                 1.28        1.67        1.89
+  EDF + oracle eviction                       1.28        1.71        1.90
+  EDF + preemption                            1.28        1.75        1.89
+  oracle SRPT + oracle eviction               1.28        1.68        1.87
+  oracle LLF + oracle eviction                1.26        1.66        1.87
+  oracle LLF + oracle evict + preempt         1.26        1.70        1.87
+
+load 0.9, pool 2,000,000 tokens, CPU tier 3.2x, shared link: smallest deadline scale for 99% on time (- = not reached on the grid)
+  scheduler                             burst 1     burst 4     burst 16  
+  EDF + LRU                                   1.45        1.96        2.00
+  oracle SRPT                                 1.47        1.95        2.57
+  EDF + oracle eviction                       1.48        1.96        2.24
+  EDF + preemption                            1.48        1.96        2.00
+  oracle SRPT + oracle eviction               1.48        1.95        2.33
+  oracle LLF + oracle eviction                1.44        1.93        1.98
+  oracle LLF + oracle evict + preempt         1.42        1.94        1.99
+
+load 0.9, pool 2,000,000 tokens, recompute: smallest deadline scale for 95% on time (- = not reached on the grid)
+  scheduler                             burst 1     burst 4     burst 16  
+  EDF + LRU                                   2.43        2.77        2.71
+  oracle SRPT                                 2.43        2.81        2.81
+  EDF + oracle eviction                       2.13        2.46        2.63
+  EDF + preemption                            2.56        2.81        2.83
+  oracle SRPT + oracle eviction               2.22        2.72        2.69
+  oracle LLF + oracle eviction                2.15        2.56        2.58
+  oracle LLF + oracle evict + preempt         2.41        2.65        2.64
+
+load 0.9, pool 2,000,000 tokens, recompute: smallest deadline scale for 99% on time (- = not reached on the grid)
+  scheduler                             burst 1     burst 4     burst 16  
+  EDF + LRU                                   4.18        4.25        3.99
+  oracle SRPT                                 4.00        4.40        4.33
+  EDF + oracle eviction                       3.55        3.30        3.00
+  EDF + preemption                            4.39        4.42        4.39
+  oracle SRPT + oracle eviction               3.70        4.25        3.99
+  oracle LLF + oracle eviction                3.37        3.51        2.98
+  oracle LLF + oracle evict + preempt         4.13        3.81        3.65
