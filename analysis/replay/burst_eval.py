@@ -28,16 +28,22 @@ from collections import Counter, defaultdict
 
 import numpy as np
 
-from analysis.replay.run_gate import PROFILES, TRAIN_DAYS, find_compress, load
+from analysis.replay.run_gate import PROFILES, TRAIN_DAYS, load
 from analysis.replay.sim import Cheap, Config, Simulator, arrival_time, summarize
 from analysis.replay.slo_scale import TARGETS, min_scale
 
 L40S, OFFLOAD = PROFILES["l40s"], PROFILES["l40s_offload"]
-TIERS = {   # name: (profile, cpu_tokens as a multiple of the GPU pool, shared link)
-    "recompute": (L40S, None, False),
-    "CPU tier 3.2x, shared link": (OFFLOAD, 3.2, True),
-    "CPU tier 1x, shared link": (OFFLOAD, 1.0, True),
-}
+ENGINES = {"slots": ("l40s", "l40s_offload"), "steps": ("l40s_steps", "l40s_steps_offload")}
+
+
+def tiers(engine: str) -> dict:
+    """name: (profile, cpu_tokens as a multiple of the GPU pool, shared link)"""
+    gpu, cpu = (PROFILES[n] for n in ENGINES[engine])
+    return {"recompute": (gpu, None, False), "CPU tier 3.2x, shared link": (cpu, 3.2, True),
+            "CPU tier 1x, shared link": (cpu, 1.0, True)}
+
+
+TIERS = tiers("slots")
 SCHEDULERS = {
     "FCFS + LRU (vLLM)": dict(policy="fcfs"),
     "EDF + LRU": dict(policy="edf"),
@@ -56,32 +62,71 @@ DEFAULT_SCHEDULERS = list(SCHEDULERS)[:6]
 _G: dict = {}
 
 
-def find_compress_peak(sessions, slots: int, target: float, window: float = 3600.0) -> tuple[float, float]:
-    """Compression at which the busiest window's GPU work (by session start) is `target` of the slots'
-    capacity: the server is sized for its peak hour, as services are, rather than for the day's mean.
-    Returns (compress, horizon), as run_gate.find_compress does."""
+def gpu_seconds(s, profile, slots: int) -> float:
+    """A session's share of the server's time when it runs full. Slot engine: its time alone over the slots.
+    Step engine: each prompt token's cost, and each output token's share of a full batch's step (the step's
+    fixed cost split over `slots` decoders, plus its own per-request and KV-read cost)."""
+    if profile.step_ms is None:
+        return sum(r.ideal for r in s.reqs) / slots
+    p, ms = profile, 0.0
+    for r in s.reqs:
+        new, n = r.prompt - r.base, max(0, r.completion - 1)
+        ms += p.overhead_ms / slots + p.step_prefill_ms * new + p.step_ms * new / p.step_tokens
+        ms += n * (p.step_ms / slots + p.step_seq_ms) + p.step_kv_ms * n * (r.prompt + n / 2) / 1000
+    return ms / 1000
+
+
+def find_compress_load(sessions, profile, slots: int, target: float) -> tuple[float, float]:
+    """Compression at which the day's GPU work is `target` of the server's time (run_gate.find_compress,
+    with the work measured on the engine in use)."""
+    work = sum(gpu_seconds(s, profile, slots) for s in sessions)
+    horizon = work / target
+    span = max(s.arrival for s in sessions) - min(s.arrival for s in sessions)
+    return span / horizon, horizon
+
+
+def find_compress_peak(sessions, profile, slots: int, target: float, window: float = 3600.0) -> tuple[float, float]:
+    """Compression at which the busiest window's GPU work is `target` of the server's capacity: the server is
+    sized for its peak hour, as services are, rather than for the day's mean. A session's work is spread over
+    the time it runs (its start to start + time alone, which compression leaves alone), so one long session
+    counts towards every hour it spans. Returns (compress, horizon), as run_gate.find_compress does."""
     t0 = np.array([s.arrival for s in sessions])
-    work = np.array([sum(r.ideal for r in s.reqs) for s in sessions])
+    dur = np.array([max(1e-9, sum(s.z)) for s in sessions])
+    work = np.array([gpu_seconds(s, profile, slots) for s in sessions])
 
     def peak(c: float) -> float:
-        k = np.floor(t0 / c / window).astype(int)
-        return np.bincount(k, weights=work).max() / (slots * window)
+        a = t0 / c
+        b = a + dur
+        n = int(math.ceil(b.max() / window)) + 1
+        load = np.zeros(n)
+        for lo_, hi_, w, d in zip(a, b, work, dur):
+            k0, k1 = int(lo_ // window), int(hi_ // window)
+            if k0 == k1:
+                load[k0] += w
+                continue
+            ks = np.arange(k0, k1 + 1)
+            overlap = np.minimum(hi_, (ks + 1) * window) - np.maximum(lo_, ks * window)
+            load[ks] += w * overlap / d
+        return load.max() / window
 
     lo, hi = 1e-4, 1e4
-    for _ in range(60):                      # peak(c) grows with c, though not smoothly: bisect in log space
+    for _ in range(50):                      # peak(c) grows with c, though not smoothly: bisect in log space
         mid = math.sqrt(lo * hi)
         lo, hi = (mid, hi) if peak(mid) < target else (lo, mid)
-    c = max((x for x in np.geomspace(lo, 2 * lo, 400) if peak(x) <= target), default=lo)   # window edges move
+    c = max((x for x in np.geomspace(lo, 1.2 * lo, 60) if peak(x) <= target), default=lo)   # window edges move
+    if peak(c) > target:
+        raise ValueError(f"no compression gets the busiest hour under {target}: the work alive at once exceeds it")
     return c, (t0.max() - t0.min()) / c
 
 
 def config(task: dict, compress: float) -> Config:
-    profile, mult, link = TIERS[task["tier"]]
+    profile, mult, link = tiers(task.get("engine", "slots"))[task["tier"]]
     extra = dict(SCHEDULERS[task["scheduler"]])
     if mult is not None:
         extra.update(cpu_tokens=mult * task["kv"], shared_link=link)
     return Config(task["slots"], task["kv"], profile, deadline_mode="proportional", slack=task["scale"],
-                  compress=compress, burst=task["burst"], burst_window_s=task["window"], shared_prefill=True, **extra)
+                  compress=compress, burst=task["burst"], burst_window_s=task["window"],
+                  shared_prefill=profile.step_ms is None, **extra)     # the step engine models prefill itself
 
 
 def run_one(task: dict) -> dict:
@@ -135,6 +180,8 @@ def main() -> None:
     ap.add_argument("--tiers", default=";".join(TIERS), help="separated by ;")
     ap.add_argument("--schedulers", default=";".join(DEFAULT_SCHEDULERS), help="separated by ;")
     ap.add_argument("--slots", type=int, default=8)
+    ap.add_argument("--engine", default="slots", choices=list(ENGINES),
+                    help="slots: each request holds a slot for a fixed time; steps: vLLM-style shared steps")
     ap.add_argument("--train-compact", default=None, help="sessions for the history tables (default: --compact)")
     ap.add_argument("--train-days", default=None, help="their days, comma separated (default: run_gate.TRAIN_DAYS)")
     ap.add_argument("--min-gpu-share", type=float, default=0.0,
@@ -151,24 +198,25 @@ def main() -> None:
     days, loads = args.days.split(","), [float(x) for x in args.loads.split(",")]
     bursts = [float(x) for x in args.bursts.split(",")]
     train_days = args.train_days.split(",") if args.train_days else TRAIN_DAYS
-    train = [s for d in train_days for s in load(args.train_compact or args.compact, d, L40S, reply="fixed:5", unit="session")]
-    _G["cheap"] = Cheap(train, L40S)
+    gpu = PROFILES[ENGINES[args.engine][0]]     # sessions' time alone (so deadlines) on the same engine
+    train = [s for d in train_days for s in load(args.train_compact or args.compact, d, gpu, reply="fixed:5", unit="session")]
+    _G["cheap"] = Cheap(train, gpu)
     del train
     for day in days:
-        sessions = [s for s in load(args.compact, day, L40S, reply="fixed:5", unit="session")
+        sessions = [s for s in load(args.compact, day, gpu, reply="fixed:5", unit="session")
                     if sum(r.ideal for r in s.reqs) >= args.min_gpu_share * s.z[0]]
         if len(sessions) < 2:
             print(f"{day}: fewer than 2 sessions kept, skipped", flush=True)
             continue
         for ld in loads:
-            fc = find_compress_peak if args.load_basis == "peak" else find_compress
-            _G[(day, ld)] = (sessions, *fc(sessions, args.slots, ld))
+            fc = find_compress_peak if args.load_basis == "peak" else find_compress_load
+            _G[(day, ld)] = (sessions, *fc(sessions, gpu, args.slots, ld))
             compress = _G[(day, ld)][1]
             print(f"{day} load {ld}: {len(sessions):,} sessions, starts per minute over the mean (p95 / peak): "
                   + ", ".join("burst {:g} {:.1f}/{:.1f}".format(b, *burstiness(sessions, compress, b, args.window))
                               for b in bursts), flush=True)
     days = [d for d in days if any(k[0] == d for k in _G if isinstance(k, tuple))]
-    tasks = [dict(day=d, load=ld, load_basis=args.load_basis, burst=b, window=args.window, scale=s, kv=k, tier=t, scheduler=n, slots=args.slots)
+    tasks = [dict(day=d, engine=args.engine, load=ld, load_basis=args.load_basis, burst=b, window=args.window, scale=s, kv=k, tier=t, scheduler=n, slots=args.slots)
              for d in days for ld in loads for b in bursts for s in map(float, args.scales.split(","))
              for k in map(float, args.kv.split(",")) for t in args.tiers.split(";") for n in args.schedulers.split(";")]
     print(len(tasks), "runs", flush=True)

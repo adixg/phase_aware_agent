@@ -30,6 +30,27 @@ class Profile:
     prefill_ms: float     # per uncached prompt token
     reload_ms: float | None = None  # per token reloaded from a CPU tier; None = no tier, recompute
     overhead_ms: float = 0.0        # per request, on top of prefill and decode
+    # Step engine (vLLM's continuous batching with chunked prefill), used when step_ms is set: the GPU runs
+    # steps of at most step_tokens tokens, one for each decoding request and the rest prompt chunks (oldest
+    # request first), each taking step_ms + step_prefill_ms x prompt tokens + step_seq_ms x decoding requests
+    # + step_kv_ms x thousands of KV tokens they read. decode_ms and prefill_ms are then unused, and
+    # overhead_ms is a per-request wait off the GPU (tokenizing, scheduling).
+    step_ms: float | None = None
+    step_prefill_ms: float = 0.0
+    step_seq_ms: float = 0.0
+    step_kv_ms: float = 0.0
+    step_tokens: int = 2048
+
+
+def call_time(profile: Profile, uncached: float, prompt: float, completion: float) -> float:
+    """Seconds one call takes alone on the server: its uncached prompt, then its output."""
+    p = profile
+    if p.step_ms is None:
+        return (p.overhead_ms + p.prefill_ms * uncached + p.decode_ms * completion) / 1000
+    prefill = max(1.0, uncached / p.step_tokens) * p.step_ms + p.step_prefill_ms * uncached   # as the engine: fluid steps
+    n = max(0.0, completion - 1)                 # the first output token comes with the last prompt chunk
+    decode = n * (p.step_ms + p.step_seq_ms) + p.step_kv_ms * n * (prompt + n / 2) / 1000
+    return (p.overhead_ms + prefill + decode) / 1000
 
 
 @dataclass(frozen=True)
@@ -64,6 +85,7 @@ POLICIES = {
 }
 EVICTIONS = ("lru", "cheap", "oracle", "cachewise")
 STEP_CAP = 12     # steps 0..11 each get their own Cheap bucket; later ones share one per doubling
+ENGINE_EPS_S = 1e-6   # step engine: what is due within this is done now (a step lasts ~10-100 ms)
 NEVER_S = 86400.0     # next use of a session that never returns, in the Cheap gap tables
 MIN_BUCKET = 20
 
@@ -156,8 +178,7 @@ def _annotate(reqs: list[Req], profile: Profile) -> list[float]:
             calls, service, gaps = 0, 0.0, 0.0
         else:
             gaps += r.gap
-        r.ideal = (profile.overhead_ms + profile.prefill_ms * (r.prompt - r.base)
-                   + profile.decode_ms * r.completion) / 1000
+        r.ideal = call_time(profile, r.prompt - r.base, r.prompt, r.completion)
         calls += 1
         service += r.ideal
         r.rem_calls, r.rem_service, r.rem_gaps = calls, service, gaps
@@ -176,7 +197,7 @@ class Cheap:
     def __init__(self, sessions: list[Session], profile: Profile):
         self.profile = profile
         by_key, by_step, gaps = defaultdict(list), defaultdict(list), defaultdict(list)
-        completions, news, tool_gaps = [], [], []
+        completions, news, prompts, tool_gaps = [], [], [], []
         for s in sessions:
             for r in s.reqs:
                 k = step_bucket(r.step)
@@ -184,6 +205,7 @@ class Cheap:
                 by_step[k].append(r.rem_calls)
                 completions.append(r.completion)
                 news.append(r.prompt - r.base)
+                prompts.append(r.prompt)
                 if r.gap is not None and not r.last_in_turn:
                     tool_gaps.append(r.gap)
                 gaps[r.cat if r.gap is None or not r.last_in_turn else "__none__"].append(
@@ -192,8 +214,7 @@ class Cheap:
         self.calls_step = {k: sum(v) / len(v) for k, v in by_step.items()}
         self.completion = sum(completions) / len(completions)
         self.gap = sum(tool_gaps) / len(tool_gaps)
-        self.service = (profile.overhead_ms + profile.prefill_ms * sum(news) / len(news)
-                        + profile.decode_ms * self.completion) / 1000
+        self.service = call_time(profile, sum(news) / len(news), sum(prompts) / len(prompts), self.completion)
         self.gaps, self.tail_sums = {}, {}
         for cat, v in gaps.items():
             v.sort()
@@ -219,8 +240,7 @@ class Cheap:
 def estimate_remaining(r: Req, p: Policy, cheap: Cheap, profile: Profile) -> float:
     """Remaining time in this turn, each ingredient either true (the policy's flags) or historical."""
     n = float(r.rem_calls) if p.calls else cheap.remaining_calls(r)
-    prefill = (profile.overhead_ms + profile.prefill_ms * (r.prompt - r.base)) / 1000
-    current = r.ideal if p.tokens else prefill + profile.decode_ms * cheap.completion / 1000
+    current = r.ideal if p.tokens else call_time(profile, r.prompt - r.base, r.prompt, cheap.completion)
     later = r.rem_calls - 1
     service = (r.rem_service - r.ideal) / later if p.tokens and later else cheap.service
     gap = r.rem_gaps / later if p.gaps and later else cheap.gap
@@ -322,6 +342,15 @@ class _State:
         self.session_start = 0.0
 
 
+class _Run:
+    """A request on the step engine: prompt tokens still to compute, output tokens still to come, the KV
+    tokens it reads per step, when it can start (after reloads and transfers), and its admission order."""
+    __slots__ = ("st", "pre", "dec", "ctx", "ready", "order", "start")
+
+    def __init__(self, st, pre, dec, ctx, ready, order, start):
+        self.st, self.pre, self.dec, self.ctx, self.ready, self.order, self.start = st, pre, dec, ctx, ready, order, start
+
+
 class Simulator:
     def __init__(self, sessions: list[Session], cfg: Config, cheap: Cheap | None = None, planner=None):
         self.cfg, self.cheap = cfg, cheap
@@ -360,6 +389,12 @@ class Simulator:
             raise ValueError("predictive offload needs a CPU tier: a profile with reload_ms")
         if cfg.preempt not in ("none", "priority"):
             raise ValueError(f"preempt {cfg.preempt!r}: use none or priority")
+        self.stepped = cfg.profile.step_ms is not None
+        self.runs: dict[int, _Run] = {}       # step engine: running requests' progress, by session
+        self.eng_t, self.eng_seq, self.run_order = 0.0, -1, 0
+        if self.stepped and (cfg.shared_prefill or cfg.preempt != "none" or planner is not None):
+            raise ValueError("the step engine models prefill itself and has no preemption or planner yet: "
+                             "use shared_prefill=False, preempt='none', no planner")
 
     def _push(self, t: float, kind: str, st: _State) -> int:
         self.seq += 1
@@ -380,6 +415,15 @@ class Simulator:
             st = self.states[idx]
             if kind == "finish" and self.active.get(idx, {}).get("seq") != seq:
                 continue                                  # its request was preempted
+            if kind == "engine" and seq != self.eng_seq:
+                continue                                  # the batch changed since it was set
+            if self.stepped:
+                self._advance(now)
+                self._settle(now)
+                if kind == "engine":
+                    self._dispatch(now)
+                    self._reschedule(now)
+                    continue
             if kind == "ready":
                 self._on_ready(st, now)
                 if self.planner is not None:
@@ -391,7 +435,76 @@ class Simulator:
             else:
                 self._on_finish(st, now)
             self._dispatch(now)
+            if self.stepped:
+                self._reschedule(now)
         return self
+
+    # --- step engine -------------------------------------------------------------------------------
+    # Between two events the batch is fixed, so every step takes the same time and each running request
+    # moves at a constant rate: one token per step when decoding, its share of the step's prompt budget
+    # when prefilling. _advance moves everyone to `now`, _settle ends what is done, _reschedule sets the
+    # next completion (or the next request to become ready) as an "engine" event.
+
+    def _rates(self, t: float) -> tuple[float | None, list]:
+        p = self.cfg.profile
+        ready = [r for r in self.runs.values() if r.ready <= t + ENGINE_EPS_S]
+        dec = [r for r in ready if r.pre <= 0]
+        left, alloc = max(0, p.step_tokens - len(dec)), []
+        for r in sorted((r for r in ready if r.pre > 0), key=lambda r: r.order):
+            g = min(r.pre, left)
+            if g <= 0:
+                break
+            alloc.append((r, g))
+            left -= g
+        if not dec and not alloc:
+            return None, []
+        ms = (p.step_ms + p.step_prefill_ms * sum(g for _, g in alloc) + p.step_seq_ms * len(dec)
+              + p.step_kv_ms * sum(r.ctx + r.dec / 2 for r in dec) / 1000)     # KV read halfway through what is left
+        return ms / 1000, [(r, 1.0) for r in dec] + alloc
+
+    def _advance(self, now: float) -> None:
+        dt, start = now - self.eng_t, self.eng_t
+        self.eng_t = now
+        if dt <= 0 or not self.runs:
+            return
+        tau, rates = self._rates(start)
+        if tau is None:
+            return
+        steps = dt / tau
+        for r, g in rates:
+            if r.pre > 0:
+                r.pre = max(0.0, r.pre - g * steps)
+            else:
+                r.dec = max(0.0, r.dec - steps)
+                r.ctx += steps
+
+    def _settle(self, now: float) -> None:
+        """End what is done, counting anything due within ENGINE_EPS_S as done: at a clock of 1e5 s, a
+        completion nanoseconds away would round to `now` and never be reached."""
+        tau, rates = self._rates(now)
+        if tau is not None:
+            for r, g in rates:
+                if r.pre > 0 and r.pre / g * tau < ENGINE_EPS_S:
+                    r.pre = 0.0
+        tau = tau or 0.0
+        done = [r for r in self.runs.values()
+                if r.pre <= 0 and r.dec * tau < ENGINE_EPS_S and r.ready <= now + ENGINE_EPS_S]
+        for r in sorted(done, key=lambda r: r.order):
+            del self.runs[r.st.idx]
+            r.st.attained += now - r.start
+            self.busy.append((r.start, now - r.start))
+            self._on_finish(r.st, now)
+
+    def _reschedule(self, now: float) -> None:
+        if not self.runs:
+            return
+        tau, rates = self._rates(now)
+        waits = [r.ready - now for r in self.runs.values() if r.ready > now + ENGINE_EPS_S]
+        if tau is not None:
+            waits += [r.pre / g * tau if r.pre > 0 else r.dec * tau for r, g in rates]
+        if waits:
+            r0 = next(iter(self.runs.values()))
+            self.eng_seq = self._push(now + max(ENGINE_EPS_S, min(waits)), "engine", r0.st)
 
     def _budget(self, st: _State, turn: int) -> float:
         cfg = self.cfg
@@ -534,8 +647,8 @@ class Simulator:
                 if cfg.cpu_tokens < math.inf:            # only what the CPU tier still holds
                     cpu_hit = max(0, min(st.cpu, base) - usable)
             uncached = prompt - usable - cpu_hit
-            service = (cfg.profile.overhead_ms + cfg.profile.prefill_ms * uncached + (cfg.profile.reload_ms or 0.0) * cpu_hit
-                       + cfg.profile.decode_ms * completion) / 1000
+            compute = 0.0 if self.stepped else cfg.profile.prefill_ms * uncached + cfg.profile.decode_ms * completion
+            service = (cfg.profile.overhead_ms + compute + (cfg.profile.reload_ms or 0.0) * cpu_hit) / 1000
             if cfg.shared_link and cpu_hit > 0:          # the reload waits its turn on the link
                 start = max(now, self.link_free)
                 self.link_free = start + cpu_hit * cfg.profile.reload_ms / 1000
@@ -557,6 +670,12 @@ class Simulator:
             self.tokens_hit += usable
             self.tokens_cpu_hit += cpu_hit
             st.resident = usable + need
+            if self.stepped:     # service is only the wait before the GPU can start: overhead, reload, transfer
+                self.run_order += 1
+                self.runs[st.idx] = _Run(st, max(1.0, float(uncached)), max(0.0, completion - 1.0), float(prompt),
+                                         now + service, self.run_order, now)
+                self.active[st.idx] = dict(item=item, start=now)
+                continue
             st.attained += service
             self.busy.append((now, service))
             self.active[st.idx] = dict(item=item, start=now, service=service, before_decode=before_decode,

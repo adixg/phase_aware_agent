@@ -458,11 +458,10 @@ def test_burst_squeezes_starts_toward_the_window_start():
 
 
 def test_peak_sizing_puts_the_busiest_hour_at_the_target():
-    """Ten sessions in the first trace hour and one in each of the next nine, 1000 s of work each: sized for the
-    peak, the busiest hour's work is as near the target share of the slots as whole sessions allow, never over it;
-    sized for the mean, that hour is overloaded."""
-    pytest.importorskip("numpy")
-    from collections import Counter
+    """Ten sessions in the first trace hour and one in each of the next nine, 1000 s alone each: sized for the
+    peak, the busiest hour (each session's work spread over the 1000 s it runs, counted second by second)
+    is at the target, never over it; sized for the mean, that hour is overloaded."""
+    np = pytest.importorskip("numpy")
     from analysis.replay.burst_eval import find_compress_peak
     from analysis.replay.run_gate import find_compress
     prof = Profile(decode_ms=10.0, prefill_ms=0.0)
@@ -471,9 +470,16 @@ def test_peak_sizing_puts_the_busiest_hour_at_the_target():
                                                    "user": True, "cat": "__none__", "gap": None}]}
            for i, t in enumerate(starts)]
     sessions = build_sessions(raw, prof, unit="session")
-    peak = lambda c: max(Counter(int(s.arrival / c // 3600) for s in sessions).values()) * 1000.0 / 3600
-    c, _ = find_compress_peak(sessions, slots=1, target=0.6)   # reachable peaks: 1000 s x sessions / 3600
-    assert peak(c) == pytest.approx(2000 / 3600)                # the most under the target: two per hour
+
+    def peak(c):                     # slots=1: work = time alone; busy seconds per hour, second by second
+        busy = np.zeros(int(max(s.arrival for s in sessions) / c) + 3000)
+        for s in sessions:
+            a = int(round(s.arrival / c))
+            busy[a:a + 1000] += 1.0
+        return max(busy[h:h + 3600].sum() for h in range(0, len(busy), 3600)) / 3600
+
+    c, _ = find_compress_peak(sessions, prof, slots=1, target=0.6)
+    assert peak(c) <= 0.6 + 0.01 and peak(c) > 0.5
     cm, _ = find_compress(sessions, slots=1, target=0.6)
     assert peak(cm) > 1.0
 
@@ -499,3 +505,70 @@ def test_copilot_record_orders_calls_by_start_and_reads_gaps_and_tools():
     assert a["gap"] == 1000 and b["gap"] is None
     assert a["cat"] == "run_in_terminal" and a["n_tools"] == 2 and b["cat"] == "__none__"
     assert a["user"] and not b["user"]
+
+
+STEP = Profile(decode_ms=0.0, prefill_ms=0.0, step_ms=10.0, step_prefill_ms=0.01, step_seq_ms=1.0, step_kv_ms=0.5,
+               step_tokens=1000)
+
+
+def one_call(sid, start_ms, prompt, completion):
+    return {"sid": sid, "start": start_ms, "requests": [{"prompt": prompt, "lcp": 0, "completion": completion,
+                                                        "append": False, "user": True, "cat": "__none__", "gap": None}]}
+
+
+def test_step_engine_alone_matches_time_alone():
+    """Alone, a call takes its time-alone: 2.5 prompt steps of 20 ms, then 10 decode steps of 10 + 1 + 0.5 x KV."""
+    from analysis.replay.sim import call_time
+    sessions = build_sessions([one_call("a", 0.0, 2500, 11)], STEP, unit="session")
+    want = (2.5 * 10 + 0.01 * 2500 + 10 * 11 + 0.5 * 10 * (2500 + 5) / 1000) / 1000
+    assert call_time(STEP, 2500, 2500, 11) == pytest.approx(want)
+    assert sessions[0].z[0] == pytest.approx(want)
+    sim = Simulator(sessions, Config(slots=4, kv_tokens=1e6, profile=STEP, deadline_mode="proportional", slack=2.0)).run()
+    assert sim.turns[0].latency == pytest.approx(want)
+
+
+def test_step_engine_tracks_a_step_by_step_reference():
+    """Four overlapping calls: the engine's fluid rates against a plain loop over vLLM-style steps (decoders one
+    token each, then prompt chunks oldest first, at most step_tokens a step). They differ by a few steps at most."""
+    calls = [(0.0, 300, 20), (50.0, 2500, 5), (100.0, 4000, 30), (120.0, 800, 12)]      # start ms, prompt, output
+    sessions = build_sessions([one_call(f"s{i}", *c) for i, c in enumerate(calls)], STEP, unit="session")
+    sim = Simulator(sessions, Config(slots=8, kv_tokens=1e6, profile=STEP, deadline_mode="proportional",
+                                     slack=10.0)).run()
+    got = sorted(t.latency for t in sim.turns)
+
+    t, live, done = 0.0, [], []
+    pending = sorted(([s / 1000, p, c, p, 0] for s, p, c in calls), key=lambda x: x[0])   # arrival, pre, out, ctx, made
+    while pending or live:
+        while pending and pending[0][0] <= t:
+            live.append(pending.pop(0))
+        if not live:
+            t = pending[0][0]
+            continue
+        dec = [x for x in live if x[1] <= 0]
+        left, chunk = 1000 - len(dec), []
+        for x in [x for x in live if x[1] > 0]:
+            g = min(x[1], left)
+            if g > 0:
+                chunk.append((x, g))
+                left -= g
+        t += (10 + 0.01 * sum(g for _, g in chunk) + 1.0 * len(dec) + 0.5 * sum(x[3] for x in dec) / 1000) / 1000
+        for x in dec:
+            x[4] += 1
+            x[3] += 1
+        for x, g in chunk:
+            x[1] -= g
+            if x[1] <= 0:
+                x[4] += 1                     # the first output token comes with the last chunk
+        for x in [x for x in live if x[4] >= x[2]]:
+            live.remove(x)
+            done.append(t - x[0])
+    assert got == pytest.approx(sorted(done), abs=0.06)
+    alone = sorted(s.z[0] for s in sessions)
+    assert all(g > a for g, a in zip(got, alone))        # sharing the steps slows everyone down
+
+
+def test_step_engine_rejects_what_it_does_not_model():
+    sessions = build_sessions([one_call("a", 0.0, 100, 5)], STEP, unit="session")
+    for bad in (dict(shared_prefill=True), dict(preempt="priority")):
+        with pytest.raises(ValueError):
+            Simulator(sessions, Config(slots=1, kv_tokens=1e6, profile=STEP, **bad))

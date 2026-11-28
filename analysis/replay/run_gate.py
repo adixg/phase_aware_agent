@@ -32,6 +32,12 @@ PROFILES = {
     "l40s": Profile(decode_ms=22.4, prefill_ms=0.046, overhead_ms=140.0),  # measured, validate.py
     "l40s_offload": Profile(decode_ms=22.4, prefill_ms=0.046, overhead_ms=140.0, reload_ms=0.0022),
     "trace": Profile(decode_ms=4.0, prefill_ms=0.134),                     # FreeInference medians
+    # step engine, PROVISIONAL until fitted from scripts/step_profile.sbatch: weights (15 GB) read once a step
+    # and each KV token (56 KB) once per decoding request, at the L40S's 864 GB/s; prompt cost as measured
+    "l40s_steps": Profile(decode_ms=0.0, prefill_ms=0.0, overhead_ms=120.0, step_ms=18.0, step_prefill_ms=0.046,
+                          step_seq_ms=0.2, step_kv_ms=0.066, step_tokens=2048),
+    "l40s_steps_offload": Profile(decode_ms=0.0, prefill_ms=0.0, overhead_ms=120.0, step_ms=18.0, step_prefill_ms=0.046,
+                                  step_seq_ms=0.2, step_kv_ms=0.066, step_tokens=2048, reload_ms=0.0022),
 }
 BUDGET_QUANTILES = (0.5, 0.75, 0.95)  # classes: a turn draws one at random, whatever its length
 
