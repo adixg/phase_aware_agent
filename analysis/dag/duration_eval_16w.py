@@ -57,9 +57,29 @@ def load(path: str, days) -> list[dict]:
                          "width": float(r["prev1_width"]) if r["prev1_width"] else None,
                          "prevdur": min(float(r["prev2_round_s"]), CAP_MS / 1000) if r["prev2_round_s"] else None,
                          "samecat": seen.get(cat), "harness": sys.intern(r["harness"]),
-                         "model": sys.intern(r["model"]) if r["model"] else None, "dur_ms": dur})
+                         "model": sys.intern(r["model"]) if r["model"] else None, "dur_ms": dur, **extra(r)})
             seen[cat] = dur / 1000
     return rows
+
+
+def _num(r: dict, col: str):
+    v = r.get(col, "")
+    return float(v) if v not in ("", None) else None
+
+
+def _str(r: dict, col: str):
+    v = r.get(col, "")
+    return sys.intern(v) if v else None
+
+
+def extra(r: dict) -> dict:
+    """More of what event R knows, for models other than the tables (which ignore these): the round three back, this
+    response's output tokens, finish reason and generation time, the previous round's result size and errors, the round
+    time spent so far in this turn, and session and user history. All are columns of the audited R row (online.py)."""
+    return {"cat3": _str(r, "prev3_cat"), "finish": _str(r, "prev1_finish"), "completion": _num(r, "prev1_completion"),
+            "gen_s": _num(r, "resp_gen_s"), "prev_result_tokens": _num(r, "prev2_result_tokens"),
+            "prev_errors": _num(r, "prev2_errors"), "turn_stall_s": _num(r, "prefix_stall_s"),
+            "sess_wall_s": _num(r, "sess_prior_mean_wall_s"), "user_work_s": _num(r, "user_prior_mean_work_s")}
 
 
 def per_row(model: DurationForecaster, rows) -> np.ndarray:

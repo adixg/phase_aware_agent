@@ -9,8 +9,9 @@ settings. To add a model, write a class with the interface below, add it here, a
 """
 
 from prediction.compare.models.gbt import GBTNextTool
+from prediction.compare.models.gbt_duration import GBTDuration
 from prediction.compare.models.softmax import SoftmaxNextTool
 from prediction.compare.models.tables import TableDuration, TableNextTool, TableTimeLeft
 
 KINDS = {"table_next_tool": TableNextTool, "table_duration": TableDuration, "table_time_left": TableTimeLeft,
-         "softmax_next_tool": SoftmaxNextTool, "gbt_next_tool": GBTNextTool}
+         "softmax_next_tool": SoftmaxNextTool, "gbt_next_tool": GBTNextTool, "gbt_duration": GBTDuration}

@@ -1,0 +1,50 @@
+{
+ "task": "tool_duration",
+ "kind": "gbt_duration",
+ "role": "challenger",
+ "grid": [
+  {
+   "learning_rate": 0.05,
+   "max_leaf_nodes": 31,
+   "max_iter": 1000,
+   "min_samples_leaf": 100,
+   "l2_regularization": 1.0
+  },
+  {
+   "learning_rate": 0.05,
+   "max_leaf_nodes": 63,
+   "max_iter": 1000,
+   "min_samples_leaf": 100,
+   "l2_regularization": 1.0
+  },
+  {
+   "learning_rate": 0.05,
+   "max_leaf_nodes": 127,
+   "max_iter": 1000,
+   "min_samples_leaf": 100,
+   "l2_regularization": 1.0
+  },
+  {
+   "learning_rate": 0.1,
+   "max_leaf_nodes": 31,
+   "max_iter": 1000,
+   "min_samples_leaf": 100,
+   "l2_regularization": 1.0
+  },
+  {
+   "learning_rate": 0.1,
+   "max_leaf_nodes": 63,
+   "max_iter": 1000,
+   "min_samples_leaf": 100,
+   "l2_regularization": 1.0
+  },
+  {
+   "learning_rate": 0.1,
+   "max_leaf_nodes": 127,
+   "max_iter": 1000,
+   "min_samples_leaf": 100,
+   "l2_regularization": 1.0
+  }
+ ],
+ "notes": "Gradient-boosted trees as classification over 33 time bins fixed from the fit rows (equal-count bins plus finer upper-tail bins plus the 3,600 s cap), with each bin's shape from the fit rows' own times (prediction/compare/models/gbt_duration.py); predictor 2's inputs plus more of what event R knows (the round three back, this response's output tokens, finish reason and generation time, the previous round's result size and errors, round time so far this turn, session and user history). Learning rate in {0.05, 0.1} x leaves per tree in {31, 63, 127}; up to 1000 rounds with early stopping on a 10% slice of the fit rows. Same grid as gbt_next_tool. Written after a timing and plumbing check on fit days only (fit to Jul 31, scored Aug 1-8: 157-191 s per fit, 306-429 rounds), before any tuning-week score. Tuning week Aug 16-22 was predictor 2's own validation week; Aug 23 - Sep 1 has not been read for tool duration."
+}

@@ -150,7 +150,7 @@ def gates():
     ax.set_title("Pre-registered gates: two of four predictors pass")
     ax.grid(axis="y", visible=False)
     save(fig, "01_gates", f"{WEEK_GATES}; 95% intervals from 1,000 bootstrap draws over sessions. "
-                          "Baselines: previous tool / tool category / turn index / user history.")
+                          "Baselines: previous tool / tool category / turn index / history tables.")
 
 
 def next_tool_files():
@@ -476,12 +476,58 @@ def combined_by_step():
     ax.axhline(0, color=INK2, lw=1)
     ax.set_xticks(range(len(STEPS["online"])), [f"step {t}" for t in STEPS["online"]])
     ax.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1, decimals=0))
-    ax.set_ylabel("CRPS reduction against user history")
+    ax.set_ylabel("CRPS reduction against the history baseline")
     ax.set_ylim(-0.04, 0.2)
     ax.legend(loc="upper left", fontsize=9.5)
     ax.set_title("Online time left: predictors 1 and 2 add nothing over predictor 3")
     ax.grid(axis="x", visible=False)
-    save(fig, "12_combined_by_step", f"{WEEK_GATES}; step = requests into the turn; 95% bootstrap intervals over sessions.")
+    save(fig, "12_combined_by_step", f"{WEEK_GATES}; step = requests into the turn; 95% bootstrap intervals over sessions. "
+                                     "History baseline: step + previous-tool table, turn-index table for later turns.")
+
+
+def combined_attribution():
+    """13: where the combined forecast's gain comes from: each component's added reduction, and how the actual time
+    left splits between the rest of the current turn (predictors 1 + 2) and the later turns (predictor 3)."""
+    on = read(os.path.join(PRED, "time_left_online.csv"))
+    st, ss = on["step"], on["session"]
+    pairs = (("comb", "hist", "All three, against the baseline", COMBINED),
+             ("p3", "hist", "Predictor 3 alone, against the baseline", TABLE),
+             ("comb", "p3", "Adding predictors 1 + 2 to predictor 3", BASE))
+    res = [(n, c, reduction(on[f"{a}_crps_s"], on[f"{b}_crps_s"], st, ss, STEPS["online"])) for a, b, n, c in pairs]
+    rest = [on["actual_rest_of_turn_s"][st == t].sum() / on["actual_s"][st == t].sum() for t in STEPS["online"]]
+    table("13_combined_attribution", ["comparison", "reduction", "ci_low", "ci_high"],
+          [(n, *(round(v, 5) for v in r)) for n, _, r in res]
+          + [(f"share of actual time left in the rest of the turn, step {t}", round(s, 4), "", "") for t, s in zip(STEPS["online"], rest)])
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(12, 4.2), gridspec_kw={"width_ratios": [1.25, 1]})
+    for i, (n, c, (p, lo, hi)) in enumerate(res[::-1]):
+        a1.plot([lo, hi], [i, i], color=c, lw=2.5, solid_capstyle="round")
+        a1.plot(p, i, "o", color=c, ms=9, mec=SURFACE, mew=2)
+        a1.text(hi + 0.004, i, f"{pct(p)}  ({pct(lo)} to {pct(hi)})", va="center", fontsize=9.5, color=INK)
+    a1.axvline(0, color=INK2, lw=1)
+    a1.set_yticks(range(len(res)), [n for n, _, _ in res[::-1]])
+    a1.set_xlim(-0.03, 0.2)
+    a1.set_ylim(-0.5, len(res) - 0.5)
+    a1.xaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1, decimals=0))
+    a1.set_xlabel("CRPS reduction (higher is better)")
+    a1.set_title("Predictor 3 accounts for the whole gain")
+    a1.grid(axis="y", visible=False)
+    x = np.arange(len(rest))
+    a2.bar(x, rest, color=COMBINED, width=0.6, label="rest of this turn (predictors 1 + 2)")
+    a2.bar(x, [1 - r for r in rest], bottom=rest, color=TABLE, width=0.6, label="later turns (predictor 3)",
+           edgecolor=SURFACE, linewidth=2)
+    for i, r in enumerate(rest):
+        a2.text(i, r / 2, f"{100 * r:.0f}%", ha="center", va="center", fontsize=9, color="white")
+    a2.set_xticks(x, [f"step {t}" for t in STEPS["online"]])
+    a2.set_ylim(0, 1.18)
+    a2.set_yticks([0, 0.25, 0.5, 0.75, 1])
+    a2.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1, decimals=0))
+    a2.set_ylabel("Share of actual time left")
+    a2.legend(loc="upper center", ncol=2, fontsize=8.5, bbox_to_anchor=(0.5, 1.0))
+    a2.set_title("Most of the time left is in later turns")
+    a2.grid(axis="x", visible=False)
+    fig.tight_layout()
+    save(fig, "13_combined_attribution", f"{WEEK_GATES}; reductions averaged over steps 0, 1, 2, 5, 10 with 95% bootstrap "
+                                         "intervals over sessions; shares are of the summed actual seconds at each step.")
 
 
 def main():
@@ -498,6 +544,7 @@ def main():
     time_left_by_length()
     time_left_ranking()
     combined_by_step()
+    combined_attribution()
 
 
 if __name__ == "__main__":

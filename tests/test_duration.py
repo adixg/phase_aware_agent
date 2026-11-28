@@ -78,3 +78,16 @@ def test_crps_is_in_seconds_and_zero_for_a_certain_outcome():
 def test_the_grid_fits_the_budget_every_chain_contains_the_baseline_and_every_step_can_see_the_previous_round():
     assert len(D.GRID) == D.G.TUNING_BUDGET == 12
     assert all(c[0] == "cat" for c in D.MODEL_CHAINS.values()) and min(D.G.GATE_STEPS) >= 1
+
+
+def test_the_extra_fields_are_read_when_present_and_none_when_absent(tmp_path):
+    write(tmp_path / "x.csv.gz", [r_row("s", 0, "Read", 2.0)])
+    got = D.load(str(tmp_path / "x.csv.gz"), ["2026-08-01"])[0]
+    assert all(got[k] is None for k in ("cat3", "finish", "completion", "gen_s", "prev_result_tokens", "prev_errors",
+                                        "turn_stall_s", "sess_wall_s", "user_work_s"))
+    full = {"prev3_cat": "Edit", "prev1_finish": "tool_calls", "prev1_completion": "120", "resp_gen_s": "2.5",
+            "prev2_result_tokens": "900", "prev2_errors": "1", "prefix_stall_s": "7.0", "sess_prior_mean_wall_s": "",
+            "user_prior_mean_work_s": "3.0"}
+    assert D.extra(full) == {"cat3": "Edit", "finish": "tool_calls", "completion": 120.0, "gen_s": 2.5,
+                             "prev_result_tokens": 900.0, "prev_errors": 1.0, "turn_stall_s": 7.0, "sess_wall_s": None,
+                             "user_work_s": 3.0}
