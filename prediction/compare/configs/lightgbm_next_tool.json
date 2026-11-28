@@ -1,0 +1,26 @@
+{
+  "task": "next_tool",
+  "kind": "lightgbm_next_tool",
+  "role": "challenger",
+  "grid": [
+    {
+      "num_leaves": 31,
+      "n_estimators": 240,
+      "learning_rate": 0.1,
+      "min_child_samples": 100,
+      "n_jobs": 5,
+      "random_state": 0,
+      "max_bin": 63
+    },
+    {
+      "num_leaves": 63,
+      "n_estimators": 240,
+      "learning_rate": 0.1,
+      "min_child_samples": 100,
+      "n_jobs": 5,
+      "random_state": 0,
+      "max_bin": 63
+    }
+  ],
+  "notes": "Native fit-vocabulary categorical splits. Unseen categories and numeric NaN are missing."
+}
