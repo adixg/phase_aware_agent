@@ -129,3 +129,21 @@ def test_gbt_duration_puts_capped_rounds_in_their_own_bin():
     assert m.label(np.array([3600.0]))[0] == m.n_bins - 1
     assert np.all(m.within[-1] == 3600.0)
     assert m.label(np.array([3599.0]))[0] == m.n_bins - 2
+
+
+def test_time_left_forecast_uses_only_canonical_turn_start_features_and_keeps_the_tail():
+    from analysis.dag.session import FEATURES
+    from prediction.compare.models.gbt_time_left import CATEGORICAL, NUMERIC, GBTTimeLeft
+
+    assert set(CATEGORICAL + NUMERIC) == set(FEATURES)
+    train = [{"harness": "h", "model": None, "first_prompt": i % 2,
+              "rem_path_s": 10.0 if i % 2 else 7200.0} for i in range(200)]
+    model = GBTTimeLeft(7, 5, 40)
+    model.fit(train)
+    query = dict(train[0], model="unseen")
+    altered = dict(query, rem_path_s=-1, cur_path_s=-1, fut_path_s=-1,
+                   rem_calls=-1, session="new session", user="new user")
+    slow, fast, unchanged = model.points([query, train[1], altered])
+    assert len(slow) == 200 and np.all(np.diff(slow) >= 0)
+    assert np.median(slow) > 3600 and np.median(fast) < 20
+    np.testing.assert_array_equal(slow, unchanged)

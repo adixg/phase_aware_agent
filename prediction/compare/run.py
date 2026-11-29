@@ -157,7 +157,7 @@ def tune(name: str) -> None:
     print(f"  -> chosen {json.dumps(best['settings'])}")
 
 
-def validate(name: str) -> None:
+def validate(name: str, diagnostics=None) -> None:
     c = config(name)
     task = c["task"]
     if not P.committed(c["path"]):
@@ -193,6 +193,10 @@ def validate(name: str) -> None:
     os.makedirs(os.path.dirname(done), exist_ok=True)
     json.dump(result, open(done, "w"), indent=1)
     print(f"  per-row file {result['rows_file']}; result {os.path.relpath(done)}")
+    if diagnostics:
+        from prediction.compare.time_left_report import export
+
+        export(diagnostics, name, train, val, scores, result)
     leaderboard()
 
 
@@ -230,14 +234,20 @@ def leaderboard() -> str:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--model", help="a config name in prediction/compare/configs")
+    ap.add_argument("--time-left-diagnostics", help="existing directory for time-left validation diagnostics")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--tune", action="store_true")
     g.add_argument("--validate", action="store_true")
     g.add_argument("--leaderboard", action="store_true")
     a = ap.parse_args()
+    if a.time_left_diagnostics and (
+        not a.validate or not a.model or config(a.model)["task"] != "time_left"
+        or not os.path.isdir(a.time_left_diagnostics)
+    ):
+        ap.error("--time-left-diagnostics needs time_left validation and an existing directory")
     if a.leaderboard:
         leaderboard()
     elif not a.model:
         ap.error("--tune and --validate need --model")
     else:
-        tune(a.model) if a.tune else validate(a.model)
+        tune(a.model) if a.tune else validate(a.model, a.time_left_diagnostics)

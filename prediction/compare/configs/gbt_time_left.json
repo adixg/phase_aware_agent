@@ -1,0 +1,11 @@
+{
+  "task": "time_left",
+  "kind": "gbt_time_left",
+  "role": "challenger",
+  "grid": [
+    {"max_leaf_nodes": 7, "min_samples_leaf": 150, "max_iter": 100},
+    {"max_leaf_nodes": 15, "min_samples_leaf": 100, "max_iter": 140},
+    {"max_leaf_nodes": 31, "min_samples_leaf": 80, "max_iter": 180}
+  ],
+  "notes": "Uncapped fit-quantile bins with additional upper-tail edges and fit-only empirical within-bin percentiles. Fixed iteration counts."
+}
