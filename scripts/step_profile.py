@@ -5,7 +5,8 @@ Every request is random token IDs (no prefix reuse) with a forced output length;
 is timed, so the gaps between a request's chunks are the server's steps. Three experiments:
 
     decode   n requests decoding together at context L (all prompts sent at once; timed once all are decoding)
-    prefill  one prompt of P tokens alone: its time to first token
+    prefill  one prompt of P tokens alone: its time to first token, and the server's own prefill, TTFT and
+             queue times for it (from /metrics), which split the TTFT into GPU and off-GPU parts
     mixed    n requests decoding at context L while one prompt of P tokens is prefilled alongside them:
              the decoders' steps during it, and the prompt's own time to first token
 
@@ -59,6 +60,25 @@ def stream(base_url: str, model: str, prompt: list[int], n_out: int, out: dict, 
     out["prompt_tokens"], out["completion_tokens"] = usage.get("prompt_tokens"), usage.get("completion_tokens")
 
 
+METRICS = {"engine_prefill": "vllm:request_prefill_time_seconds", "server_ttft": "vllm:time_to_first_token_seconds",
+           "queue": "vllm:request_queue_time_seconds"}
+
+
+def metric_sums(base_url: str) -> dict:
+    """The server's own histogram sums (s) for METRICS, from /metrics; {} if it has none."""
+    url = base_url.rstrip("/").removesuffix("/v1") + "/metrics"
+    try:
+        text = urllib.request.urlopen(url, timeout=30).read().decode()
+    except OSError:
+        return {}
+    out = {}
+    for key, name in METRICS.items():
+        vals = [float(line.rsplit(" ", 1)[1]) for line in text.splitlines() if line.startswith(name + "_sum")]
+        if vals:
+            out[key] = sum(vals)
+    return out
+
+
 def run_together(base_url, model, jobs, stagger_s: float = 0.0):
     """Start (prompt, n_out) jobs in threads (with an optional delay before the last one); return their records."""
     outs, threads = [{} for _ in jobs], []
@@ -102,8 +122,14 @@ def decode(args, model):
 def prefill(args, model):
     for P in args.prompts:
         for _ in range(2):
+            m0 = metric_sums(args.base_url)
             (o,) = run_together(args.base_url, model, [(fresh(P), 1)])
-            yield {"exp": "prefill", "n": 0, "context": 0, "prompt": P, "ttft_ms": 1000 * (o["chunks"][0] - o["sent"])}
+            m1 = metric_sums(args.base_url)
+            row = {"exp": "prefill", "n": 0, "context": 0, "prompt": P, "ttft_ms": 1000 * (o["chunks"][0] - o["sent"])}
+            # the server's view of the same request: time in prefill on the engine (GPU), and its own TTFT and queue
+            # time; the client's TTFT minus the engine's prefill is the off-GPU part (request handling, transfer)
+            row.update({f"{k}_ms": 1000 * (m1[k] - m0[k]) for k in METRICS if k in m0 and k in m1})
+            yield row
 
 
 def mixed(args, model):

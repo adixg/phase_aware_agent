@@ -6,6 +6,10 @@
 #   sbatch scripts/step_profile.sbatch
 #   sbatch --time=00:20:00 scripts/step_profile.sbatch --smoke          # plumbing check (args go to the script)
 #   VLLM_ARGS="--max-num-batched-tokens 8192" sbatch scripts/step_profile.sbatch   # another chunk budget
+#   MAX_MODEL_LEN=131072 sbatch scripts/step_profile.sbatch --prompts ...           # long contexts (timing only:
+#                                     past the model's trained length, via VLLM_ALLOW_LONG_MAX_MODEL_LEN)
+#   sbatch -C H200 scripts/step_profile.sbatch       # another GPU (features: L40S, H100, H200, gpu-a100, ...)
+#   scripts/submit_gpu_tests.sh                       # the three standard runs
 #
 # Submit from the repo root. Results: results/traces/stepprof-<jobid>/ (step_profile.jsonl, server.json, vllm.log).
 #SBATCH --job-name=paa-stepprof
@@ -20,25 +24,28 @@
 set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"
 MAX_NUM_SEQS="${MAX_NUM_SEQS:-32}"
+MAX_MODEL_LEN="${MAX_MODEL_LEN:-32768}"
+MODEL_ID="${MODEL_ID:-Qwen/Qwen2.5-7B-Instruct}"
 OUT="${TMPDIR:-/tmp}/paa-stepprof-${SLURM_JOB_ID}"
-NAME="stepprof-${SLURM_JOB_ID}"
+NAME="stepprof-${SLURM_JOB_ID}${TAG:+-$TAG}"
 mkdir -p "$OUT" logs results/traces
 
 command -v conda >/dev/null || module load anaconda3
 source "$(conda info --base)/etc/profile.d/conda.sh"
 conda activate "${CONDA_ENV:-$HOME/scratch/conda-envs/paa}"
 export HF_HOME="${HF_HOME:-$HOME/scratch/hf_cache}" HF_HUB_OFFLINE=1
-DEFAULT_MODEL=$(ls -d "$HF_HOME"/hub/models--Qwen--Qwen2.5-7B-Instruct/snapshots/*/ 2>/dev/null | head -1 || true)
+DEFAULT_MODEL=$(ls -d "$HF_HOME"/hub/models--${MODEL_ID//\//--}/snapshots/*/ 2>/dev/null | head -1 || true)
 MODEL="${MODEL:-$DEFAULT_MODEL}"
-[[ -n "$MODEL" ]] || { echo "no MODEL given and no Qwen2.5-7B-Instruct snapshot in $HF_HOME/hub"; exit 1; }
+[[ -n "$MODEL" ]] || { echo "no MODEL given and no $MODEL_ID snapshot in $HF_HOME/hub (download it on the login node)"; exit 1; }
+if (( MAX_MODEL_LEN > 32768 )); then export VLLM_ALLOW_LONG_MAX_MODEL_LEN=1; fi   # timing only: quality does not matter
 echo "node $(hostname)  gpu $(nvidia-smi --query-gpu=name --format=csv,noheader | head -1)"
 echo "vllm $(python -c 'import vllm; print(vllm.__version__)')"
 
 read -ra EXTRA_VLLM_ARGS <<< "${VLLM_ARGS:-}"
 PORT=$(python -c 'import socket; s = socket.socket(); s.bind(("", 0)); print(s.getsockname()[1])')
 VLOG="logs/vllm-${SLURM_JOB_ID}.log"
-SERVE=(vllm serve "$MODEL" --served-model-name Qwen/Qwen2.5-7B-Instruct --port "$PORT"
-       --max-num-seqs "$MAX_NUM_SEQS" --max-model-len 32768 --gpu-memory-utilization 0.90
+SERVE=(vllm serve "$MODEL" --served-model-name "$MODEL_ID" --port "$PORT"
+       --max-num-seqs "$MAX_NUM_SEQS" --max-model-len "$MAX_MODEL_LEN" --gpu-memory-utilization 0.90
        --enable-prompt-tokens-details --enable-prefix-caching --generation-config vllm "${EXTRA_VLLM_ARGS[@]}")
 echo "${SERVE[*]}"
 "${SERVE[@]}" > "$VLOG" 2>&1 &

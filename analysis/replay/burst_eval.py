@@ -34,7 +34,8 @@ from analysis.replay.sim import Cheap, Config, Simulator, arrival_time, summariz
 from analysis.replay.slo_scale import TARGETS, min_scale
 
 L40S, OFFLOAD = PROFILES["l40s"], PROFILES["l40s_offload"]
-ENGINES = {"slots": ("l40s", "l40s_offload"), "steps": ("l40s_steps", "l40s_steps_offload")}
+ENGINES = {"slots": ("l40s", "l40s_offload"), "steps": ("l40s_steps", "l40s_steps_offload"),
+           "h200_slots": ("h200", "h200_offload"), "h200_steps": ("h200_steps", "h200_steps_offload")}
 
 
 def tiers(engine: str) -> dict:
@@ -77,6 +78,14 @@ for _err in (0.3, 1.0):
     SCHEDULERS[f"EDF + give-up, error {_err:g}, optimistic, gated"] = dict(_base, giveup_gate=0.6)
     SCHEDULERS[f"EDF + give-up, error {_err:g}, optimistic, under pressure"] = dict(_base, giveup_pressure_s=60.0)
     SCHEDULERS[f"EDF + give-up, error {_err:g}, optimistic, gated, under pressure"] = dict(_base, giveup_gate=0.6, giveup_pressure_s=60.0)
+# The real turn forecaster (scripts/turn_forecast_export.py, --pred-table): its p10/p50/p90 of the turn's time left,
+# as median / optimistic (1/8 quantile) / lowest (1/20) on a lognormal through them; gate: stated sigma <= 1.5 (the
+# forecaster never states less than about 1.3). The stand-in at its measured sigma (1.6) for comparison.
+for _q, _qn in ((0.5, "median"), (0.125, "optimistic"), (0.05, "lowest")):
+    SCHEDULERS[f"EDF + give-up, real forecast, {_qn}"] = dict(policy="edf_giveup_pred", real_forecast=True, pred_quantile=_q)
+    SCHEDULERS[f"EDF + give-up, real forecast, {_qn}, gated"] = dict(policy="edf_giveup_pred", real_forecast=True,
+                                                                     pred_quantile=_q, giveup_gate=1.5)
+    SCHEDULERS[f"EDF + give-up, error 1.6, {_qn}"] = dict(policy="edf_giveup_pred", pred_error=1.6, pred_quantile=_q)
 # SRPT on a predictor's remaining time (the turn's remaining compute + tool gaps): the truth x a per-session
 # lognormal bias (sigma = error x lognormal(0, 0.5)), the median of 8 samples. Error 0 is oracle SRPT's order.
 for _err in (0.0, 0.3, 0.6, 1.0):
@@ -110,14 +119,15 @@ _G: dict = {}
 
 def gpu_seconds(s, profile, slots: int) -> float:
     """A session's share of the server's time when it runs full. Slot engine: its time alone over the slots.
-    Step engine: each prompt token's cost, and each output token's share of a full batch's step (the step's
+    Step engine: each prompt token's cost (with its attention, in mixed steps), and each output token's share of a full batch's step (the step's
     fixed cost split over `slots` decoders, plus its own per-request and KV-read cost)."""
     if profile.step_ms is None:
         return sum(r.ideal for r in s.reqs) / slots
     p, ms = profile, 0.0
     for r in s.reqs:
         new, n = r.prompt - r.base, max(0, r.completion - 1)
-        ms += p.overhead_ms / slots + p.step_prefill_ms * new + p.step_ms * new / p.step_tokens
+        prompt = p.step_prefill_ms * new + p.step_attn_ms * new * (r.prompt - new / 2) / 1e6
+        ms += p.overhead_ms / slots + prompt * p.step_mix + p.step_ms * new / p.step_tokens   # beside decoders: mixed steps
         ms += n * (p.step_ms / slots + p.step_seq_ms) + p.step_kv_ms * n * (r.prompt + n / 2) / 1000
     return ms / 1000
 
@@ -168,6 +178,10 @@ def find_compress_peak(sessions, profile, slots: int, target: float, window: flo
 def config(task: dict, compress: float) -> Config:
     profile, mult, link = tiers(task.get("engine", "slots"))[task["tier"]]
     extra = dict(SCHEDULERS[task["scheduler"]])
+    if extra.pop("real_forecast", False):
+        if "pred_table" not in _G:
+            raise SystemExit("this scheduler needs --pred-table")
+        extra["pred_table"] = _G["pred_table"]
     if mult is not None:
         extra.update(cpu_tokens=mult * task["kv"], shared_link=link)
     return Config(task["slots"], task["kv"], profile, deadline_mode="proportional", slack=task["scale"],
@@ -242,6 +256,7 @@ def main() -> None:
     ap.add_argument("--train-days", default=None, help="their days, comma separated (default: run_gate.TRAIN_DAYS)")
     ap.add_argument("--min-gpu-share", type=float, default=0.0,
                     help="keep only sessions whose GPU work is at least this share of their time alone")
+    ap.add_argument("--pred-table", default=None, help="real turn forecasts (scripts/turn_forecast_export.py output)")
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--out")
     ap.add_argument("--report", metavar="JSONL", help="print the table from a finished grid and stop")
@@ -257,6 +272,13 @@ def main() -> None:
     gpu = PROFILES[ENGINES[args.engine][0]]     # sessions' time alone (so deadlines) on the same engine
     train = [s for d in train_days for s in load(args.train_compact or args.compact, d, gpu, reply="fixed:5", unit="session")]
     _G["cheap"] = Cheap(train, gpu)
+    if args.pred_table:                  # (session, request index) -> (actual, p10, p50, p90), in each session's order
+        by = defaultdict(list)
+        with open(args.pred_table) as fh:
+            for line in fh:
+                r = json.loads(line)
+                by[r["session"]].append(((r["turn"], r["step"]), (r["actual"], r["p10"], r["p50"], r["p90"])))
+        _G["pred_table"] = {(sid, i): f for sid, rows in by.items() for i, (_, f) in enumerate(sorted(rows))}
     del train
     for day in days:
         sessions = [s for s in load(args.compact, day, gpu, reply="fixed:5", unit="session")

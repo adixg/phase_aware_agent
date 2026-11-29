@@ -5,7 +5,7 @@ import math
 import pytest
 
 from analysis.replay.sim import (Cheap, Config, Profile, Req, Session, Simulator, _annotate, build_sessions,
-                                 reply_time, step_bucket, summarize)
+                                 call_time, reply_time, step_bucket, summarize)
 
 # 1 ms per prompt token, 10 ms per output token: easy arithmetic in seconds
 PROFILE = Profile(decode_ms=10.0, prefill_ms=1.0)
@@ -595,3 +595,38 @@ def test_confidence_gate_acts_only_on_confident_predictions():
     assert open_.prefetches == free.prefetches > 0
     old = go()
     assert old.gated == 0 and old.prefetches > 0
+
+
+def test_real_forecast_table_drives_early_give_up():
+    """A table whose forecasts equal the truth gives up exactly as the oracle does; an empty table (nothing to act
+    on) and a gate below every stated sigma both leave EDF unchanged."""
+    prof = Profile(decode_ms=10.0, prefill_ms=1.0)
+    raw = [two_step(f"s{i}", 0.2 * i, gap=2.0 + i) for i in range(8)]
+    sessions = build_sessions(raw, prof, unit="session")
+
+    def go(policy, **kw):
+        cfg = Config(slots=1, kv_tokens=100000, profile=prof, policy=policy, deadline_mode="proportional", slack=1.5, **kw)
+        return [t.latency for t in Simulator(sessions, cfg, Cheap(sessions, prof)).run().turns]
+
+    exact = {(s.sid, i): (1.0, 1.0, 1.0, 1.0) for s in sessions for i in range(len(s.reqs))}
+    edf, oracle = go("edf"), go("edf_giveup_oracle")
+    assert oracle != edf
+    assert go("edf_giveup_pred", pred_table=exact) == oracle
+    assert go("edf_giveup_pred", pred_table={}) == edf
+    wide = {k: (1.0, 0.1, 1.0, 10.0) for k in exact}
+    assert go("edf_giveup_pred", pred_table=wide, giveup_gate=1.0) == edf
+
+
+def test_time_alone_at_a_reference_batch():
+    """ref_batch 1 is the empty server; ref_batch 8 adds the 7 others' share to every step: 7 x (per-request cost +
+    their KV read) on each of the steps, smaller chunks, and the mixed-step prompt cost."""
+    base = dict(decode_ms=0.0, prefill_ms=0.0, step_ms=10.0, step_prefill_ms=0.1, step_seq_ms=0.5, step_kv_ms=0.05,
+                step_tokens=1000, step_mix=1.5)
+    alone, busy = Profile(**base), Profile(**base, ref_batch=8, ref_context=2000.0)
+    t1 = call_time(alone, 2000, 3000, 11)
+    assert t1 == pytest.approx((2 * 10 + 0.1 * 2000 + 10 * (10 + 0.5) + 0.05 * 10 * (3000 + 5) / 1000) / 1000)
+    shared = 10 + 7 * (0.5 + 0.05 * 2000 / 1000)
+    t8 = call_time(busy, 2000, 3000, 11)
+    assert t8 == pytest.approx((2000 / 993 * shared + 1.5 * 0.1 * 2000 + 10 * (shared + 0.5)
+                                + 0.05 * 10 * (3000 + 5) / 1000) / 1000)
+    assert t8 > t1

@@ -18,6 +18,7 @@ import bisect
 import heapq
 import math
 import random
+import statistics
 import zlib
 from collections import defaultdict, deque
 from collections.abc import Callable
@@ -40,6 +41,13 @@ class Profile:
     step_seq_ms: float = 0.0
     step_kv_ms: float = 0.0
     step_tokens: int = 2048
+    step_attn_ms: float = 0.0   # prompt chunks' attention: per million (chunk token x KV token before it) pairs
+    step_mix: float = 1.0       # a step's prompt cost x this when requests are also decoding in it (mixed batches)
+    # What "time alone" (call_time: deadlines, the history tables' estimates) means on the step engine: the time
+    # with every step shared by ref_batch - 1 other decoding requests at ref_context, i.e. on a typically busy
+    # server rather than an empty one (1: empty). The slot engine's decode_ms is already a per-slot rate.
+    ref_batch: int = 1
+    ref_context: float = 16000.0
 
 
 def call_time(profile: Profile, uncached: float, prompt: float, completion: float) -> float:
@@ -47,9 +55,13 @@ def call_time(profile: Profile, uncached: float, prompt: float, completion: floa
     p = profile
     if p.step_ms is None:
         return (p.overhead_ms + p.prefill_ms * uncached + p.decode_ms * completion) / 1000
-    prefill = max(1.0, uncached / p.step_tokens) * p.step_ms + p.step_prefill_ms * uncached   # as the engine: fluid steps
+    others = max(0, p.ref_batch - 1)
+    shared = p.step_ms + others * (p.step_seq_ms + p.step_kv_ms * p.ref_context / 1000)   # a step's cost for the others
+    chunk = max(1.0, p.step_tokens - others)
+    work = p.step_prefill_ms * uncached + p.step_attn_ms * uncached * (prompt - uncached + uncached / 2) / 1e6
+    prefill = max(1.0, uncached / chunk) * shared + work * (p.step_mix if others else 1.0)   # as the engine: fluid steps
     n = max(0.0, completion - 1)                 # the first output token comes with the last prompt chunk
-    decode = n * (p.step_ms + p.step_seq_ms) + p.step_kv_ms * n * (prompt + n / 2) / 1000
+    decode = n * (shared + p.step_seq_ms) + p.step_kv_ms * n * (prompt + n / 2) / 1000
     return (p.overhead_ms + prefill + decode) / 1000
 
 
@@ -290,6 +302,11 @@ class Config:
     pred_error: float = 0.0
     pred_quantile: float = 0.5      # which of the sorted samples is the estimate (0.5: the median); a low one
                                      # gives up on a turn only when even an optimistic forecast misses
+    # A real forecaster's output instead of the stand-in: (sid, request index) -> (actual, p10, p50, p90) of the turn's
+    # time left (scripts/turn_forecast_export.py). Its error ratio (quantile / actual) scales the replay's own
+    # remaining time; the quantile is pred_quantile on a lognormal through p10/p50/p90, the stated sigma
+    # ln(p90/p10) / 2.563. A request it has no forecast for is never given up on.
+    pred_table: dict | None = None
     giveup_gate: float | None = None   # edf_giveup_pred: act on a forecast only if its stated sigma is at most this
     giveup_pressure_s: float | None = None  # edf_giveup: give up only within this long of the pool last being
                                      # short of memory (an eviction, or a request waiting for room)
@@ -393,6 +410,7 @@ class Simulator:
         self.preemptions = 0
         self.tokens_offloaded = self.prefetches = 0
         self.last_squeeze = -math.inf          # last time the pool was short of memory
+        self.pred_missing = 0                  # requests the real forecast table has nothing for
         self.gated = 0                        # predictions the confidence gate turned down
         self.reload_late = 0                  # requests that waited for a prefetch still copying in
         self.transfer_wait = 0.0
@@ -480,7 +498,8 @@ class Simulator:
             left -= g
         if not dec and not alloc:
             return None, []
-        ms = (p.step_ms + p.step_prefill_ms * sum(g for _, g in alloc) + p.step_seq_ms * len(dec)
+        prompt = p.step_prefill_ms * sum(g for _, g in alloc) + p.step_attn_ms * sum(g * (r.ctx - r.pre + g / 2) for r, g in alloc) / 1e6
+        ms = (p.step_ms + prompt * (p.step_mix if dec else 1.0) + p.step_seq_ms * len(dec)
               + p.step_kv_ms * sum(r.ctx + r.dec / 2 for r in dec) / 1000)     # KV read halfway through what is left
         return ms / 1000, [(r, 1.0) for r in dec] + alloc
 
@@ -573,6 +592,18 @@ class Simulator:
         """The stand-in predictor's estimate (the median sample), or 0 for a gated-out request."""
         cfg = self.cfg
         truth = r.rem_service + r.rem_gaps
+        if cfg.pred_table is not None:
+            f = cfg.pred_table.get((st.s.sid, st.i))
+            if f is None or not f[0] or not f[1] or not f[3] or f[0] <= 0:
+                self.pred_missing += 1
+                return 0.0
+            actual, p10, p50, p90 = f
+            stated = max(1e-6, math.log(p90 / p10) / 2.563)
+            if cfg.giveup_gate is not None and stated > cfg.giveup_gate:
+                self.gated += 1
+                return 0.0
+            q = p50 * math.exp(statistics.NormalDist().inv_cdf(min(0.999, max(0.001, cfg.pred_quantile))) * stated)
+            return truth * q / actual
         if cfg.pred_error <= 0:
             return truth
         session = random.Random(f"{cfg.seed}:{st.s.sid}")
@@ -905,6 +936,7 @@ def summarize(sim: Simulator, horizon: float | None = None) -> dict:
         "link_wait_s": sim.link_wait,
         "prefill_wait_s": sim.prefill_wait,
         "gated": sim.gated,
+        "pred_missing": sim.pred_missing,
         "reload_late": sim.reload_late,
         "cpu_hit_rate": sim.tokens_cpu_hit / sim.tokens_prompt if sim.tokens_prompt else None,
         "pinned_evicted": sim.pinned_evicted,

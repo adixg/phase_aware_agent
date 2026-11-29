@@ -38,6 +38,17 @@ PROFILES = {
                           step_seq_ms=0.2, step_kv_ms=0.066, step_tokens=2048),
     "l40s_steps_offload": Profile(decode_ms=0.0, prefill_ms=0.0, overhead_ms=120.0, step_ms=18.0, step_prefill_ms=0.046,
                                   step_seq_ms=0.2, step_kv_ms=0.066, step_tokens=2048, reload_ms=0.0022),
+    # H200, fitted by scripts/step_fit.py to results/traces/stepprof-7408425 (vLLM 0.31, Qwen2.5-7B, chunks of 8192,
+    # 2.06M KV tokens): decode steps within 10% (median), prompts alone within 2%, prompts beside decoders 4%.
+    # The slot engine's equivalent: one output token per 8-decoder step at a 16K context. CPU tier: PCIe 5,
+    # half the L40S host link's time per token. Deadlines: time with 7 other requests decoding beside (ref_batch=8).
+    "h200_steps": Profile(decode_ms=0.0, prefill_ms=0.0, step_ms=7.45, step_prefill_ms=0.0896, step_seq_ms=0.058,
+                          step_kv_ms=0.0483, step_tokens=8192, step_attn_ms=2.389, step_mix=1.31, ref_batch=8),
+    "h200_steps_offload": Profile(decode_ms=0.0, prefill_ms=0.0, step_ms=7.45, step_prefill_ms=0.0896, step_seq_ms=0.058,
+                                  step_kv_ms=0.0483, step_tokens=8192, step_attn_ms=2.389, step_mix=1.31, ref_batch=8,
+                                  reload_ms=0.0011),
+    "h200": Profile(decode_ms=14.1, prefill_ms=0.0896),
+    "h200_offload": Profile(decode_ms=14.1, prefill_ms=0.0896, reload_ms=0.0011),
 }
 BUDGET_QUANTILES = (0.5, 0.75, 0.95)  # classes: a turn draws one at random, whatever its length
 
