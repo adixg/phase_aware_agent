@@ -1,0 +1,4 @@
+{"exp": "decode", "n": 1, "context": 4096, "kv_tokens": 4160.0, "prefill_tokens": 0, "step_ms": 4.750657361000776, "step_ms_mean": 4.753038448494251, "steps": 127}
+{"exp": "decode", "n": 2, "context": 4096, "kv_tokens": 8320.0, "prefill_tokens": 0, "step_ms": 4.7989170998334885, "step_ms_mean": 4.808812864124775, "steps": 250}
+{"exp": "decode", "n": 4, "context": 4096, "kv_tokens": 16640.0, "prefill_tokens": 0, "step_ms": 4.942248109728098, "step_ms_mean": 4.957782770111131, "steps": 494}
+{"exp": "decode", "n": 8, "context": 4096, "kv_tokens": 33280.0, "prefill_tokens": 0, "step_ms": 5.201675463467836, "step_ms_mean": 5.227824072017498, "steps": 970}

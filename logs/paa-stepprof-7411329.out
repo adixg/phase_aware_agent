@@ -1,0 +1,96 @@
+---------------------------------------
+Begin Slurm Prolog: Nov-29-2026 18:18:32
+Job ID:    7411329
+User ID:   aghosh367
+Account:   coc
+Job name:  paa-stepprof
+Partition: ice-gpu
+QOS:       coc-ice
+---------------------------------------
+node atl1-1-03-018-2-0.pace.gatech.edu  gpu NVIDIA H200
+vllm 0.31.0
+vllm serve /home/hice1/aghosh367/scratch/hf_cache/hub/models--Qwen--Qwen2.5-7B-Instruct/snapshots/a09a35458c702b33eeacc393d103063234e8bc28/ --served-model-name Qwen/Qwen2.5-7B-Instruct --port 35681 --max-num-seqs 32 --max-model-len 131072 --gpu-memory-utilization 0.90 --enable-prompt-tokens-details --enable-prefix-caching --generation-config vllm
+vLLM up on port 35681
+{"exp": "decode", "n": 1, "context": 4096, "kv_tokens": 4160.0, "prefill_tokens": 0, "step_ms": 4.750657361000776, "step_ms_mean": 4.753038448494251, "steps": 127}
+{"exp": "decode", "n": 2, "context": 4096, "kv_tokens": 8320.0, "prefill_tokens": 0, "step_ms": 4.7989170998334885, "step_ms_mean": 4.808812864124775, "steps": 250}
+{"exp": "decode", "n": 4, "context": 4096, "kv_tokens": 16640.0, "prefill_tokens": 0, "step_ms": 4.942248109728098, "step_ms_mean": 4.957782770111131, "steps": 494}
+{"exp": "decode", "n": 8, "context": 4096, "kv_tokens": 33280.0, "prefill_tokens": 0, "step_ms": 5.201675463467836, "step_ms_mean": 5.227824072017498, "steps": 970}
+Exception in thread Thread-18 (stream):
+Traceback (most recent call last):
+  File "/home/hice1/aghosh367/scratch/conda-envs/paa/lib/python3.11/threading.py", line 1045, in _bootstrap_inner
+Exception in thread Thread-19 (stream):
+Traceback (most recent call last):
+  File "/home/hice1/aghosh367/scratch/conda-envs/paa/lib/python3.11/threading.py", line 1045, in _bootstrap_inner
+    self.run()
+  File "/home/hice1/aghosh367/scratch/conda-envs/paa/lib/python3.11/threading.py", line 982, in run
+    self.run()
+  File "/home/hice1/aghosh367/scratch/conda-envs/paa/lib/python3.11/threading.py", line 982, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/hice1/aghosh367/phase_aware_agent/scripts/step_profile.py", line 49, in stream
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/hice1/aghosh367/scratch/conda-envs/paa/lib/python3.11/urllib/request.py", line 216, in urlopen
+    self._target(*self._args, **self._kwargs)
+  File "/home/hice1/aghosh367/phase_aware_agent/scripts/step_profile.py", line 49, in stream
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/hice1/aghosh367/scratch/conda-envs/paa/lib/python3.11/urllib/request.py", line 216, in urlopen
+    return opener.open(url, data, timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/hice1/aghosh367/scratch/conda-envs/paa/lib/python3.11/urllib/request.py", line 525, in open
+    return opener.open(url, data, timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/hice1/aghosh367/scratch/conda-envs/paa/lib/python3.11/urllib/request.py", line 525, in open
+    response = meth(req, response)
+               ^^^^^^^^^^^^^^^^^^^
+  File "/home/hice1/aghosh367/scratch/conda-envs/paa/lib/python3.11/urllib/request.py", line 634, in http_response
+    response = meth(req, response)
+               ^^^^^^^^^^^^^^^^^^^
+  File "/home/hice1/aghosh367/scratch/conda-envs/paa/lib/python3.11/urllib/request.py", line 634, in http_response
+    response = self.parent.error(
+               ^^^^^^^^^^^^^^^^^^
+  File "/home/hice1/aghosh367/scratch/conda-envs/paa/lib/python3.11/urllib/request.py", line 563, in error
+    response = self.parent.error(
+               ^^^^^^^^^^^^^^^^^^
+  File "/home/hice1/aghosh367/scratch/conda-envs/paa/lib/python3.11/urllib/request.py", line 563, in error
+    return self._call_chain(*args)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/hice1/aghosh367/scratch/conda-envs/paa/lib/python3.11/urllib/request.py", line 496, in _call_chain
+    return self._call_chain(*args)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/hice1/aghosh367/scratch/conda-envs/paa/lib/python3.11/urllib/request.py", line 496, in _call_chain
+    result = func(*args)
+             ^^^^^^^^^^^
+  File "/home/hice1/aghosh367/scratch/conda-envs/paa/lib/python3.11/urllib/request.py", line 643, in http_error_default
+    result = func(*args)
+             ^^^^^^^^^^^
+  File "/home/hice1/aghosh367/scratch/conda-envs/paa/lib/python3.11/urllib/request.py", line 643, in http_error_default
+    raise HTTPError(req.full_url, code, msg, hdrs, fp)
+urllib.error.HTTPError: HTTP Error 500: Internal Server Error
+    raise HTTPError(req.full_url, code, msg, hdrs, fp)
+urllib.error.HTTPError: HTTP Error 500: Internal Server Error
+Traceback (most recent call last):
+  File "/home/hice1/aghosh367/phase_aware_agent/scripts/step_profile.py", line 201, in <module>
+    main()
+  File "/home/hice1/aghosh367/phase_aware_agent/scripts/step_profile.py", line 194, in main
+    for row in exp(args, model):
+  File "/home/hice1/aghosh367/phase_aware_agent/scripts/step_profile.py", line 112, in decode
+    a = max(o["chunks"][0] for o in outs)            # all are decoding from here
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/hice1/aghosh367/phase_aware_agent/scripts/step_profile.py", line 112, in <genexpr>
+    a = max(o["chunks"][0] for o in outs)            # all are decoding from here
+            ~~~~~~~~~~~^^^
+IndexError: list index out of range
+results: results/traces/stepprof-7411329-h200-128k
+---------------------------------------
+Begin Slurm Epilog: Nov-29-2026 18:29:10
+Job ID:        7411329
+User ID:       aghosh367
+Account:       coc
+Job name:      paa-stepprof
+Resources:     cpu=8,gres/gpu:h200=1,mem=32G,node=1
+Rsrc Used:     cput=01:25:04,vmem=0,walltime=00:10:38,mem=9867520K,energy_used=0
+Partition:     ice-gpu
+QOS:           coc-ice
+Nodes:         atl1-1-03-018-2-0
+---------------------------------------
