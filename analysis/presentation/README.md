@@ -39,7 +39,7 @@ Aug 23 - Sep 1 (features only, no scoring).
 | `11_time_left_ranking` | Share of session pairs put in the right shortest-first order (same day, same turn index, users with a history) | Aug 16-22 |
 | `12_combined_by_step` | The online forecast and predictor 3 alone against the history baseline, at each step of the turn | Aug 16-22 |
 | `13_combined_attribution` | Where the online forecast's gain comes from: all three vs the baseline, predictor 3 alone vs the baseline, predictors 1 + 2 added to predictor 3; and the share of the actual time left that lies in the rest of the current turn | Aug 16-22 |
-| `15_duration_crps` | CRPS of the tool-duration trees, predictor 2 and the category table, with the trees' reductions and 95% intervals (from `prediction/compare/results/tool_duration/gbt_duration.json`) | Aug 23 - Sep 1 |
+| `15_duration_crps` | CRPS of every validated tool-duration challenger (gradient-boosted trees, softmax over time bins, log-normal regression), predictor 2 and the category table, with each challenger's reduction over predictor 2 and its 95% interval (from `prediction/compare/results/tool_duration/<model>.json`) | Aug 23 - Sep 1 |
 | `14_duration_trees` | The tool-duration trees: rise in CRPS when each feature is shuffled, and their CRPS reduction over predictor 2 per tool (skipped until `explain_gbt --model gbt_duration` has run) | Aug 16-22 |
 
 ## Method notes

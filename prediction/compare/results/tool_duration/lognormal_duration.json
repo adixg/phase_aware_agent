@@ -1,0 +1,45 @@
+{
+ "model": "lognormal_duration",
+ "task": "tool_duration",
+ "role": "challenger",
+ "settings": {
+  "alpha": 1.0,
+  "hetero": false,
+  "features": "pairs"
+ },
+ "validated_on": [
+  "2026-08-23",
+  "2026-09-01"
+ ],
+ "commit": "c69cdd8",
+ "summary": {
+  "rows": 34851,
+  "primary": 12.615558961701081,
+  "crps": 12.615558961701081,
+  "ae_median": 14.277810685638887,
+  "below_p10": 0.06200682907233652,
+  "below_p50": 0.5340449341482311,
+  "below_p90": 0.9106194944190984
+ },
+ "scored_alongside": {
+  "category_table": 13.021875603925958,
+  "table_duration": 12.406370302549254
+ },
+ "vs_baseline": {
+  "against": "category_table",
+  "reduction": 0.029688655635644157,
+  "ci": [
+   0.00882934212775051,
+   0.051821577908754954
+  ]
+ },
+ "vs_reference": {
+  "against": "table_duration",
+  "reduction": -0.018534879309418884,
+  "ci": [
+   -0.03871544610615811,
+   0.0005874880710775523
+  ]
+ },
+ "rows_file": "data/freeinference/compare/tool_duration/lognormal_duration.csv"
+}
