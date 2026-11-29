@@ -62,11 +62,24 @@ SCHEDULERS = {
     "oracle LLF + oracle evict + preempt": dict(policy="llf_oracle", eviction="oracle", preempt="priority"),
 }
 DEFAULT_SCHEDULERS = list(SCHEDULERS)[:6]
-SCHEDULERS["EDF + backfill"] = dict(policy="edf", backfill=True)    # a later call that fits runs while the first waits
+SCHEDULERS["SRPT (history estimates)"] = dict(policy="srpt_cheap")    # shortest remaining time, from history tables
+SCHEDULERS["LLF (history estimates)"] = dict(policy="llf_cheap")   # least slack: deadline - remaining (history tables)
+SCHEDULERS["LLF (true remaining)"] = dict(policy="llf_oracle")    # least slack with the true remaining time
+SCHEDULERS["LAS (Autellix-style)"] = dict(policy="las")           # least GPU time attained by the session so far
+SCHEDULERS["EDF + backfill"] = dict(policy="edf", backfill=True)
+# "Your EDF": EDF + give-up (P(finish) < 1%) + backfill; with Mallika's forecaster (--pred-table), with forecasts at its
+# measured error (sigma 1.6, for traces without the forecaster), or with perfect forecasts
+SCHEDULERS["My EDF (give-up + backfill)"] = dict(policy="edf_giveup_pred", real_forecast=True, pred_quantile=0.01, backfill=True)
+SCHEDULERS["My EDF (give-up + backfill), sigma 1.6"] = dict(policy="edf_giveup_pred", pred_error=1.6, pred_quantile=0.01, backfill=True)
+SCHEDULERS["My EDF (give-up + backfill), perfect forecasts"] = dict(policy="edf_giveup_oracle", backfill=True)
+for _err in (0.3, 0.6, 1.0):   # the sigma sweep for "Your EDF" (1.6 is above)
+    SCHEDULERS[f"My EDF (give-up + backfill), sigma {_err:g}"] = dict(policy="edf_giveup_pred", pred_error=_err, pred_quantile=0.01, backfill=True)    # a later call that fits runs while the first waits
 # EDF + early give-up: EDF's order, but a turn whose remaining time can no longer fit its deadline waits behind
 # the rest. Oracle: the true remaining time; predicted: the median sample, or the 1/8 quantile (optimistic: gives up
 # only when even a low forecast misses).
 SCHEDULERS["EDF + oracle give-up"] = dict(policy="edf_giveup_oracle")
+for _err in (0.3, 0.6, 1.0, 1.6):    # the same rule as the real forecasters' tuned one: give up below P(finish) 0.01
+    SCHEDULERS[f"EDF + give-up, error {_err:g}, p 0.01"] = dict(policy="edf_giveup_pred", pred_error=_err, pred_quantile=0.01)
 for _err in (0.3, 1.0):
     for _q, _qn in ((0.5, "median"), (0.125, "optimistic")):
         SCHEDULERS[f"EDF + give-up, error {_err:g}, {_qn}"] = dict(policy="edf_giveup_pred", pred_error=_err, pred_quantile=_q)

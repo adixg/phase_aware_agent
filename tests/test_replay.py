@@ -672,3 +672,19 @@ def test_backfill_runs_a_fitting_call_while_the_first_waits_for_memory():
     assert tight.backfills == 0 and tight_bf.backfills == 1
     assert d[0.02] < c[0.02]                     # the small call no longer waits behind the blocked one
     assert len(d) == len(c) == 3
+
+
+def test_continuum_pins_on_the_step_engine_without_a_cpu_tier():
+    """On the step engine (prefill_ms unused, 0) a lost cache still costs its recompute, so Continuum's TTL is positive
+    for a short tool gap; before the fix the restore cost read prefill_ms and came out 0."""
+    prof = Profile(decode_ms=0.0, prefill_ms=0.0, step_ms=20.0, step_prefill_ms=0.06, step_seq_ms=0.1, step_kv_ms=0.07,
+                   step_tokens=2048)
+    raw = [two_step(f"s{i}", 0.5 * i, gap=0.3) for i in range(20)]
+    sessions = build_sessions(raw, prof, unit="session")
+    cheap = Cheap(sessions, prof)
+    cfg = Config(slots=2, kv_tokens=100000, profile=prof, policy="continuum", pin="ttl", deadline_mode="proportional",
+                 slack=4.0, shared_prefill=False)
+    sim = Simulator(sessions, cfg, cheap)
+    st = sim.states[0]
+    st.resident = 50000
+    assert sim._ttl(st, "Read") > 0
