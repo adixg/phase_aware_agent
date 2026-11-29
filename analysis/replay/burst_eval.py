@@ -62,6 +62,7 @@ SCHEDULERS = {
     "oracle LLF + oracle evict + preempt": dict(policy="llf_oracle", eviction="oracle", preempt="priority"),
 }
 DEFAULT_SCHEDULERS = list(SCHEDULERS)[:6]
+SCHEDULERS["EDF + backfill"] = dict(policy="edf", backfill=True)    # a later call that fits runs while the first waits
 # EDF + early give-up: EDF's order, but a turn whose remaining time can no longer fit its deadline waits behind
 # the rest. Oracle: the true remaining time; predicted: the median sample, or the 1/8 quantile (optimistic: gives up
 # only when even a low forecast misses).
@@ -86,6 +87,9 @@ for _q, _qn in ((0.5, "median"), (0.125, "optimistic"), (0.05, "lowest")):
     SCHEDULERS[f"EDF + give-up, real forecast, {_qn}, gated"] = dict(policy="edf_giveup_pred", real_forecast=True,
                                                                      pred_quantile=_q, giveup_gate=1.5)
     SCHEDULERS[f"EDF + give-up, error 1.6, {_qn}"] = dict(policy="edf_giveup_pred", pred_error=1.6, pred_quantile=_q)
+# Any forecast table (--pred-table): give up on a turn when the forecast's probability of finishing in time is below p
+for _p in (0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5):
+    SCHEDULERS[f"EDF + give-up, forecast, p {_p:g}"] = dict(policy="edf_giveup_pred", real_forecast=True, pred_quantile=_p)
 # SRPT on a predictor's remaining time (the turn's remaining compute + tool gaps): the truth x a per-session
 # lognormal bias (sigma = error x lognormal(0, 0.5)), the median of 8 samples. Error 0 is oracle SRPT's order.
 for _err in (0.0, 0.3, 0.6, 1.0):
@@ -254,6 +258,8 @@ def main() -> None:
                     help="slots: each request holds a slot for a fixed time; steps: vLLM-style shared steps")
     ap.add_argument("--train-compact", default=None, help="sessions for the history tables (default: --compact)")
     ap.add_argument("--train-days", default=None, help="their days, comma separated (default: run_gate.TRAIN_DAYS)")
+    ap.add_argument("--max-prompt", type=float, default=None,
+                    help="drop sessions with any prompt over this many tokens (e.g. the KV pool: a real GPU cannot hold them)")
     ap.add_argument("--min-gpu-share", type=float, default=0.0,
                     help="keep only sessions whose GPU work is at least this share of their time alone")
     ap.add_argument("--pred-table", default=None, help="real turn forecasts (scripts/turn_forecast_export.py output)")
@@ -277,12 +283,17 @@ def main() -> None:
         with open(args.pred_table) as fh:
             for line in fh:
                 r = json.loads(line)
-                by[r["session"]].append(((r["turn"], r["step"]), (r["actual"], r["p10"], r["p50"], r["p90"])))
+                f = (r["actual"], {float(k): v for k, v in r["q"].items()}) if "q" in r else \
+                    (r["actual"], r["p10"], r["p50"], r["p90"])
+                by[r["session"]].append(((r["turn"], r["step"]), f))
         _G["pred_table"] = {(sid, i): f for sid, rows in by.items() for i, (_, f) in enumerate(sorted(rows))}
     del train
     for day in days:
-        sessions = [s for s in load(args.compact, day, gpu, reply="fixed:5", unit="session")
-                    if sum(r.ideal for r in s.reqs) >= args.min_gpu_share * s.z[0]]
+        every = load(args.compact, day, gpu, reply="fixed:5", unit="session")
+        sessions = [s for s in every if sum(r.ideal for r in s.reqs) >= args.min_gpu_share * s.z[0]
+                    and (args.max_prompt is None or max(r.prompt for r in s.reqs) <= args.max_prompt)]
+        if args.max_prompt is not None:
+            print(f"{day}: kept {len(sessions)} of {len(every)} sessions (prompts up to {args.max_prompt:,.0f} tokens)", flush=True)
         if len(sessions) < 2:
             print(f"{day}: fewer than 2 sessions kept, skipped", flush=True)
             continue

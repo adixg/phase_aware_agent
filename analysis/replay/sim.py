@@ -303,10 +303,16 @@ class Config:
     pred_quantile: float = 0.5      # which of the sorted samples is the estimate (0.5: the median); a low one
                                      # gives up on a turn only when even an optimistic forecast misses
     # A real forecaster's output instead of the stand-in: (sid, request index) -> (actual, p10, p50, p90) of the turn's
+    # time left, or (actual, {probability: quantile}) read off at pred_quantile (give up when P(finish) < pred_quantile)
     # time left (scripts/turn_forecast_export.py). Its error ratio (quantile / actual) scales the replay's own
     # remaining time; the quantile is pred_quantile on a lognormal through p10/p50/p90, the stated sigma
     # ln(p90/p10) / 2.563. A request it has no forecast for is never given up on.
     pred_table: dict | None = None
+    # Backfilling: when the first call in line does not fit in memory, start a later one (in the policy's order) that
+    # fits in the free memory as it is (it evicts nothing), and whose expected time leaves the first call its slack:
+    # it must end before the first call's deadline less that call's own time alone (no condition if that is past).
+    backfill: bool = False
+    backfill_depth: int = 64
     giveup_gate: float | None = None   # edf_giveup_pred: act on a forecast only if its stated sigma is at most this
     giveup_pressure_s: float | None = None  # edf_giveup: give up only within this long of the pool last being
                                      # short of memory (an eviction, or a request waiting for room)
@@ -397,6 +403,8 @@ class Simulator:
         self.demoted: list = []
         self.idle: dict[int, _State] = {}
         self.events: list = []
+        self.recorder = None      # optional callable(sim, now), called before each event (scripts/scheduler_gif_real.py)
+        self.trace: list | None = None   # optional decision log: (time, kind, session index, details)
         self.seq = 0
         self.used = 0.0
         self.running = 0
@@ -410,6 +418,7 @@ class Simulator:
         self.preemptions = 0
         self.tokens_offloaded = self.prefetches = 0
         self.last_squeeze = -math.inf          # last time the pool was short of memory
+        self.backfills = 0                     # calls started ahead of a blocked first call (Config.backfill)
         self.pred_missing = 0                  # requests the real forecast table has nothing for
         self.gated = 0                        # predictions the confidence gate turned down
         self.reload_late = 0                  # requests that waited for a prefetch still copying in
@@ -452,6 +461,8 @@ class Simulator:
                 self._push(0.0, "ready", self.states[self.pending.pop()])
         while self.events:
             now, seq, kind, idx = heapq.heappop(self.events)
+            if self.recorder is not None:
+                self.recorder(self, now)
             st = self.states[idx]
             if kind == "finish" and self.active.get(idx, {}).get("seq") != seq:
                 continue                                  # its request was preempted
@@ -580,6 +591,37 @@ class Simulator:
         self.seq += 1
         heapq.heappush(self.ready, (key, self.seq, st.idx, now, est))
 
+    def _backfill(self, head, now: float):
+        """A later ready call to start while `head` waits for memory (Config.backfill), taken out of the queue; or None."""
+        cfg, p = self.cfg, self.cfg.profile
+        hst = self.states[head[2]]
+        hr = hst.s.reqs[hst.i]
+        hp, hb, hc = hst.resume or (hr.prompt, hr.base, hr.completion)
+        slack = hst.deadline - now - call_time(p, hp - min(hst.resident, hb), hp, hc)
+        free = cfg.kv_tokens - self.used
+        taken, found = [], None
+        while self.ready and len(taken) < cfg.backfill_depth:
+            c = heapq.heappop(self.ready)
+            if c[2] == head[2]:
+                taken.append(c)
+                continue
+            st = self.states[c[2]]
+            r = st.s.reqs[st.i]
+            prompt, base, completion = st.resume or (r.prompt, r.base, r.completion)
+            usable = min(st.resident, base)
+            need = min(prompt + completion, cfg.kv_tokens) - usable
+            guess = self.cheap.completion if self.cheap is not None else completion
+            fits = need <= free and (slack <= 0 or call_time(p, prompt - usable, prompt, guess) <= slack)
+            if fits and not self._lost(c, now):
+                found = c
+                break
+            taken.append(c)
+        for c in taken:
+            heapq.heappush(self.ready, c)
+        if found is not None:
+            self.backfills += 1
+        return found
+
     def _lost(self, item, now: float) -> bool:
         """The policy judges this turn unable to make its deadline."""
         p, st = self.policy, self.states[item[2]]
@@ -594,6 +636,20 @@ class Simulator:
         truth = r.rem_service + r.rem_gaps
         if cfg.pred_table is not None:
             f = cfg.pred_table.get((st.s.sid, st.i))
+            if f is not None and len(f) == 2:            # (actual, {probability: quantile}): read off at pred_quantile
+                actual, qs = f
+                if not actual or actual <= 0:
+                    self.pred_missing += 1
+                    return 0.0
+                ps = sorted(qs)
+                p = min(max(cfg.pred_quantile, ps[0]), ps[-1])
+                k = bisect.bisect_left(ps, p)
+                if ps[k] == p:
+                    q = qs[p]
+                else:
+                    lo, hi = ps[k - 1], ps[k]
+                    q = qs[lo] + (qs[hi] - qs[lo]) * (p - lo) / (hi - lo)
+                return truth * max(0.0, q) / actual
             if f is None or not f[0] or not f[1] or not f[3] or f[0] <= 0:
                 self.pred_missing += 1
                 return 0.0
@@ -668,8 +724,9 @@ class Simulator:
 
     def _dispatch(self, now: float) -> None:
         cfg = self.cfg
+        forced = None
         while self.running < cfg.slots:
-            item = self._pop(now)
+            item, forced = (forced, None) if forced is not None else (self._pop(now), None)
             if item is None:
                 return
             if self.planner is not None and self.ready:
@@ -689,11 +746,18 @@ class Simulator:
                     self.idle[st.idx] = st
                 self.last_squeeze = now
                 heapq.heappush(self.ready, item)   # head of line waits for memory
+                if cfg.backfill:
+                    forced = self._backfill(item, now)
+                    if forced is not None:
+                        continue
                 return
             ranks = self._queue_ranks() if short > 0 and cfg.eviction != "lru" else None
             while need > cfg.kv_tokens - self.used:
                 v = self._victim(now, ranks)
                 take = min(v.resident, need - (cfg.kv_tokens - self.used))
+                if self.trace is not None:                # covered by its CPU-tier copy, or lost
+                    kept = max(0.0, min(v.cpu, v.resident) - (v.resident - take))
+                    self.trace.append((now, "evict", v.idx, dict(tokens=take, cpu=kept, lost=take - kept, for_=st.idx)))
                 v.resident -= take
                 self.used -= take
                 self.tokens_evicted += take
@@ -708,6 +772,11 @@ class Simulator:
                 if cfg.cpu_tokens < math.inf:            # only what the CPU tier still holds
                     cpu_hit = max(0, min(st.cpu, base) - usable)
             uncached = prompt - usable - cpu_hit
+            if self.trace is not None:
+                self.trace.append((now, "start", st.idx, dict(gpu=usable, cpu=cpu_hit, recompute=max(0.0, base - usable - cpu_hit),
+                                                              new=prompt - base, deadline=st.deadline, step=r.step,
+                                                              waited=now - item[3],
+                                                              older=[x[2] for x in self.ready if x[3] < item[3]])))
             compute = 0.0 if self.stepped else cfg.profile.prefill_ms * uncached + cfg.profile.decode_ms * completion
             service = (cfg.profile.overhead_ms + compute + (cfg.profile.reload_ms or 0.0) * cpu_hit) / 1000
             if cfg.shared_link and cpu_hit > 0:          # the reload waits its turn on the link
@@ -816,6 +885,8 @@ class Simulator:
             latency = now - st.turn_arrival
             z = st.s.z[r.turn]
             self.turns.append(TurnResult(st.turn_arrival, latency, budget, z, latency > budget, z <= budget))
+            if self.trace is not None:
+                self.trace.append((now, "turn_done", st.idx, dict(late=latency > budget)))
         st.cat, st.idle_since = r.cat if not r.last_in_turn else "__none__", now
         self.idle[st.idx] = st
         if self.cfg.cpu_tokens < math.inf:
@@ -937,6 +1008,7 @@ def summarize(sim: Simulator, horizon: float | None = None) -> dict:
         "prefill_wait_s": sim.prefill_wait,
         "gated": sim.gated,
         "pred_missing": sim.pred_missing,
+        "backfills": sim.backfills,
         "reload_late": sim.reload_late,
         "cpu_hit_rate": sim.tokens_cpu_hit / sim.tokens_prompt if sim.tokens_prompt else None,
         "pinned_evicted": sim.pinned_evicted,

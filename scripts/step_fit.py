@@ -28,12 +28,19 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("run", help="a stepprof-JOBID directory")
     ap.add_argument("--slots", type=int, default=8, help="for the slot-engine equivalent")
+    ap.add_argument("--chunk-tokens", type=int, default=None, help="the server's chunk budget, if its log omits it")
     ap.add_argument("--context", type=float, default=16000, help="typical context, for the slot-engine equivalent")
     args = ap.parse_args()
     d = Path(args.run)
     rows = [json.loads(line) for line in open(d / "step_profile.jsonl")]
     server = json.load(open(d / "server.json"))
-    T = int(server["max_num_batched_tokens"])
+    if args.chunk_tokens:
+        T = args.chunk_tokens
+    elif server.get("max_num_batched_tokens"):
+        T = int(server["max_num_batched_tokens"])
+    else:
+        raise SystemExit("the vLLM log states no max_num_batched_tokens: pass --chunk-tokens (vLLM 0.31's server default "
+                         "is 8192 on GPUs of 70 GB or more, else 2048)")
 
     dec = [r for r in rows if r["exp"] == "decode"]
     X = np.array([[1, r["n"], r["kv_tokens"] / 1000] for r in dec])

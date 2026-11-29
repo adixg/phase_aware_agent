@@ -9,6 +9,7 @@ computed one at a time on the GPU (shared_prefill), as in vLLM; --parallel-prefi
 for comparison.
 
     python -m analysis.replay.validate_pressure results/traces/pressure-<jobid>_<mode>_pool<N> [more runs]
+    python -m analysis.replay.validate_pressure --step=l40s_steps RUN ...    # the step engine, fitted profile
 """
 
 from __future__ import annotations
@@ -59,7 +60,7 @@ def session_times(sim: Simulator) -> dict[str, float]:
     return out
 
 
-def check(run: Path, shared_prefill: bool = True) -> None:
+def check(run: Path, shared_prefill: bool = True, step: str | None = None) -> None:
     man = json.load(open(run / "manifest.json"))
     reqs = [json.loads(l) for l in open(run / "requests.jsonl")]
     errors = sum(r["error"] is not None for r in reqs)
@@ -71,6 +72,11 @@ def check(run: Path, shared_prefill: bool = True) -> None:
     pool = float(man["pool_tokens"])
     slots = int(man.get("max_num_seqs") or 8)
     profile = profile_of(run, reqs, mode)
+    if step:                       # the step engine with a fitted profile instead of this run's slot calibration
+        import dataclasses
+        from analysis.replay.run_gate import PROFILES
+        profile = dataclasses.replace(PROFILES[step], reload_ms=profile.reload_ms, ref_batch=1)
+        shared_prefill = False
     cpu_tokens = math.inf
     if profile.reload_ms is not None and man.get("cpu_gb"):
         cpu_tokens = float(man["cpu_gb"]) * 1e9 / KV_BYTES_PER_TOKEN
@@ -102,9 +108,11 @@ def check(run: Path, shared_prefill: bool = True) -> None:
     a, b = [real[k] for k in keys], [simulated[k] for k in keys]
     corr = st.correlation(a, b) if len(keys) > 2 else float("nan")
     p95 = lambda v: sorted(v)[int(0.95 * (len(v) - 1))]
-    print(f"\n== {run.name} ({'shared' if shared_prefill else 'parallel'} prefill): mode {mode}, pool {pool:,.0f} tokens, {slots} slots, {len(reqs)} requests ({errors} errors)")
-    print(f"   profile: prefill {profile.prefill_ms:.4f} ms/token, decode {profile.decode_ms:.1f} ms/token under load, "
-          f"overhead {profile.overhead_ms:.0f} ms" + (f", reload {profile.reload_ms:.4f} ms/token" if profile.reload_ms else ""))
+    engine = f"step engine {step}" if step else ("shared" if shared_prefill else "parallel") + " prefill"
+    print(f"\n== {run.name} ({engine}): mode {mode}, pool {pool:,.0f} tokens, {slots} slots, {len(reqs)} requests ({errors} errors)")
+    if not step:
+        print(f"   profile: prefill {profile.prefill_ms:.4f} ms/token, decode {profile.decode_ms:.1f} ms/token under load, "
+              f"overhead {profile.overhead_ms:.0f} ms" + (f", reload {profile.reload_ms:.4f} ms/token" if profile.reload_ms else ""))
     print(f"   session time  real: mean {st.mean(a):6.1f} s, p95 {p95(a):6.1f} s   simulated FCFS: mean {st.mean(b):6.1f} s, "
           f"p95 {p95(b):6.1f} s   (mean off by {100 * (st.mean(b) / st.mean(a) - 1):+.1f}%, per-session r = {corr:.2f})")
     gpu, cpu = 100 * sim.tokens_hit / sim.tokens_prompt, 100 * sim.tokens_cpu_hit / sim.tokens_prompt
@@ -128,5 +136,6 @@ def check(run: Path, shared_prefill: bool = True) -> None:
 
 if __name__ == "__main__":
     runs = [a for a in sys.argv[1:] if not a.startswith("--")]
+    step = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--step=")), None)   # e.g. --step=l40s_steps
     for p in runs:
-        check(Path(p), shared_prefill="--parallel-prefill" not in sys.argv)
+        check(Path(p), shared_prefill="--parallel-prefill" not in sys.argv, step=step)
