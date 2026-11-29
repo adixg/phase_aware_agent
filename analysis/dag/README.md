@@ -150,6 +150,31 @@ models on their own training days: in-sample, only for reading against the valid
 * On the validation week the script also checks that its per-step averages equal `validation_done.json`, when that file exists.
 * Each of our models has already been scored once on the validation week. Use those rows to look, not to tune.
 
+## 7. How sharp the time forecasts are (sigma)
+
+```sh
+python -m analysis.dag.forecast_sigma        # after section 6 for both weeks, and analysis/dag/combined_eval.py
+```
+
+The scheduler's give-up policy needs a forecast of the time left whose log error, ln(actual) - ln(forecast median), has a
+standard deviation (sigma) of about 0.3. This measures sigma for every time forecast in the predicted-against-actual
+files: overall, by situation (step, turn, harness, user history, tool, and deciles of the forecast's own stated spread), and
+next to the sigma each forecast claims. Groups are formed on Aug 9-15 and read unchanged on Aug 16-22. It fits and scores
+nothing; it writes `data/freeinference/predictions/forecast_sigma.json`.
+
+What it found (Aug 9-15 / Aug 16-22):
+
+* Time left in the session: sigma 1.75 / 1.77 for the combined forecast and 1.74 / 1.77 for predictor 3 alone, close to
+  the 1.68 they state, so calibrated but wide. No situation known at forecast time gets below about 1.4 on the first week,
+  and those that come closest (codex, cline and copilot harnesses, turn 0) are back at 1.5-2.1 on the second.
+* The forecast's stated spread barely separates good forecasts from bad: the combined forecast's tightest tenth has sigma
+  1.53 / 1.68, its widest 2.01 / 1.98. A confidence gate cannot pick out safe forecasts.
+* The largest error is the session's last turn: there the median log error is -1.95 (the forecast is about 7 times too
+  long, expecting turns that never come); sigma is 1.54 on other turns and 1.78 on last ones. Knowing that a session ends
+  is the missing piece.
+* Tool duration (predictor 2): sigma 1.00 / 1.07, and its stated spread does separate (tightest tenth 0.48 / 0.57,
+  widest 1.42 / 1.60; Write, Edit and Read about 0.7). But the round time is not what give-up needs.
+
 ## Notes
 
 * The tool-duration round time is the round's, not one tool's: every tool in a round shares one time in this trace.
