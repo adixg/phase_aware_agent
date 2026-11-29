@@ -1,0 +1,7 @@
+{
+ "max_num_batched_tokens": null,
+ "chunked_prefill": "True",
+ "max_num_seqs": "32",
+ "kv_cache_tokens": "457,824",
+ "vllm_version": null
+}
