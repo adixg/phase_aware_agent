@@ -1,0 +1,43 @@
+{
+ "model": "gbt_duration",
+ "task": "tool_duration",
+ "role": "challenger",
+ "settings": {
+  "learning_rate": 0.05,
+  "max_leaf_nodes": 31,
+  "max_iter": 1000,
+  "min_samples_leaf": 100,
+  "l2_regularization": 1.0
+ },
+ "validated_on": [
+  "2026-08-23",
+  "2026-09-01"
+ ],
+ "commit": "ba2ac2d",
+ "summary": {
+  "rows": 34851,
+  "primary": 11.658299471944174,
+  "crps": 11.658299471944174,
+  "ae_median": 13.241638631102472,
+  "below_p10": 0.08275228831310436,
+  "below_p50": 0.4842615706866374,
+  "below_p90": 0.8928581676279016
+ },
+ "vs_baseline": {
+  "against": "category_table",
+  "reduction": 0.10404885679433787,
+  "ci": [
+   0.0846824440652261,
+   0.1263818372254316
+  ]
+ },
+ "vs_reference": {
+  "against": "table_duration",
+  "reduction": 0.05956618528550066,
+  "ci": [
+   0.04233085473412245,
+   0.08057696756686894
+  ]
+ },
+ "rows_file": "data/freeinference/compare/tool_duration/gbt_duration.csv"
+}

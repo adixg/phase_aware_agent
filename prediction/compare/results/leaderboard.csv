@@ -3,3 +3,4 @@ next_tool,gbt_next_tool,challenger,brier,0.7024,+8.77%,+8.19 to +9.37,+2.91%,+2.
 next_tool,softmax_next_tool,challenger,brier,0.72152,+6.29%,+5.77 to +6.83,+0.26%,-0.09 to +0.60,0.72152,1.79395,0.44306,0.71673,,,,,,24864,"{""features"": ""pairs"", ""C"": 0.1}",8ee2dc0
 next_tool,table_next_tool,reference,brier,0.72344,+6.04%,+5.54 to +6.59,,,0.72344,1.84774,0.44712,0.70412,,,,,,24864,"{""levels"": [""cat"", ""cat2"", ""cat3"", ""harness"", ""dom""], ""strength"": 80}",8ee2dc0
 next_tool,prev_tool_table,baseline,brier,0.77003,,,-6.44%,-7.08 to -5.88,0.77003,1.97078,0.41503,0.6614,,,,,,24864,"{""levels"": [""cat""], ""strength"": 80}",8ee2dc0
+tool_duration,gbt_duration,challenger,crps,11.6583,+10.40%,+8.47 to +12.64,+5.96%,+4.23 to +8.06,,,,,11.6583,13.24164,0.08275,0.48426,0.89286,34851,"{""learning_rate"": 0.05, ""max_leaf_nodes"": 31, ""max_iter"": 1000, ""min_samples_leaf"": 100, ""l2_regularization"": 1.0}",ba2ac2d

@@ -89,22 +89,32 @@ class GBTDuration:
             self.m.fit(self.matrix(rows), y)
         self.n_iter = int(self.m.n_iter_)
 
-    def proba(self, rows) -> np.ndarray:
-        """Probability of each time bin (rows x n_bins)."""
+    def proba_matrix(self, X: np.ndarray) -> np.ndarray:
+        """Probability of each time bin (rows x n_bins), from a feature matrix."""
         with threadpool_limits(self.threads):
-            p = self.m.predict_proba(self.matrix(rows))
-        P = np.zeros((len(rows), self.n_bins))
+            p = self.m.predict_proba(X)
+        P = np.zeros((len(X), self.n_bins))
         P[:, self.m.classes_] = p
         return P / P.sum(axis=1, keepdims=True)
 
-    def points(self, rows) -> list[np.ndarray]:
-        """N_POINTS evenly spaced percentiles, at (k + 0.5) / N_POINTS, of each row's distribution, in seconds."""
+    def proba(self, rows) -> np.ndarray:
+        return self.proba_matrix(self.matrix(rows))
+
+    def points_from(self, P: np.ndarray, chunk: int = 4000) -> list[np.ndarray]:
+        """N_POINTS evenly spaced percentiles, at (k + 0.5) / N_POINTS, of each row's distribution, in seconds: find the
+        bin holding each percentile, then interpolate within that bin's own percentiles (WITHIN is an even grid)."""
+        if len(P) > chunk:
+            return [x for i in range(0, len(P), chunk) for x in self.points_from(P[i:i + chunk], chunk)]
         q = (np.arange(N_POINTS) + 0.5) / N_POINTS
-        out = []
-        for p in self.proba(rows):
-            cum = np.cumsum(p)
-            b = np.minimum(np.searchsorted(cum, q, side="left"), self.n_bins - 1)
-            below = cum[b] - p[b]
-            rel = np.clip((q - below) / np.maximum(p[b], 1e-12), 0, 1)
-            out.append(np.array([np.interp(r, WITHIN, self.within[k]) for r, k in zip(rel, b)]))
-        return out
+        cum = np.cumsum(P, axis=1)
+        b = np.minimum((cum[:, :, None] < q[None, None, :]).sum(axis=1), self.n_bins - 1)        # rows x N_POINTS
+        p_b = np.take_along_axis(P, b, axis=1)
+        below = np.take_along_axis(cum, b, axis=1) - p_b
+        pos = np.clip((q[None, :] - below) / np.maximum(p_b, 1e-12), 0, 1) * (len(WITHIN) - 1)
+        lo = np.minimum(np.floor(pos).astype(int), len(WITHIN) - 2)
+        frac = pos - lo
+        x = self.within[b, lo] * (1 - frac) + self.within[b, lo + 1] * frac
+        return list(x)
+
+    def points(self, rows) -> list[np.ndarray]:
+        return self.points_from(self.proba(rows))

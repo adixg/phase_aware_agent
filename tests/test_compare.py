@@ -23,7 +23,7 @@ def test_every_task_has_a_baseline_and_a_reference_config_and_every_config_is_va
         for name in (R.BASELINE[task], R.REFERENCE[task]):
             c = R.config(name)
             assert c["task"] == task and len(c["grid"]) == 1
-    for name in ("softmax_next_tool", "gbt_next_tool", "gbt_duration"):
+    for name in ("softmax_next_tool", "gbt_next_tool", "gbt_duration", "gbt_next_tool_reg", "gbt_duration_reg"):
         c = R.config(name)
         assert c["kind"] in KINDS and len(c["grid"]) == 6 <= P.MAX_GRID
         R.build(c, c["grid"][0])
