@@ -79,6 +79,12 @@ POLICIES = {
     "srpt_oracle": Policy("srpt", True, True, True),
     "llf_pred": Policy("llf", predicted=True),
     "srpt_pred": Policy("srpt", predicted=True),
+    # EDF, with deadlines in the same Config.tie_s bucket ordered by predicted remaining time; EDF's no-early-give-up
+    "edf_srpt_pred": Policy("edf_srpt", predicted=True),
+    # EDF's order, but a turn is given up (waits behind all others) once now + remaining time > deadline:
+    # the true remaining time, or a predictor's (its Config.pred_quantile sample)
+    "edf_giveup_oracle": Policy("edf_giveup", True, True, True),
+    "edf_giveup_pred": Policy("edf_giveup", predicted=True),
     # baselines from the literature (Config.pin="ttl" and eviction="cachewise" complete them)
     "continuum": Policy("continuum"),   # Continuum: pinned sessions first, then program (session) arrival order
     "fewest": Policy("fewest"),         # CacheWise: the request needing the fewest extra cache tokens first
@@ -282,6 +288,12 @@ class Config:
     # the scheduler cannot see) x a per-sample spread (its stated uncertainty, which it can). Sessions
     # differ in how predictable they are: error sigma = pred_error x a lognormal(0, 0.5) factor.
     pred_error: float = 0.0
+    pred_quantile: float = 0.5      # which of the sorted samples is the estimate (0.5: the median); a low one
+                                     # gives up on a turn only when even an optimistic forecast misses
+    giveup_gate: float | None = None   # edf_giveup_pred: act on a forecast only if its stated sigma is at most this
+    giveup_pressure_s: float | None = None  # edf_giveup: give up only within this long of the pool last being
+                                     # short of memory (an eviction, or a request waiting for room)
+    tie_s: float = 60.0              # edf_srpt: deadlines within one bucket of this width count as tied
     pred_samples: int = 8
     pred_calibrated: bool = True     # the spread matches the session's own error; else it is pred_error for all
     pred_gate: float | None = None   # llf only: if the samples' coefficient of variation exceeds this, treat
@@ -294,6 +306,13 @@ class Config:
     offload_after_s: float | None = None
     prefetch_margin_s: float = 1.0
     gap_error: float = 0.0
+    # Gaps differ in how predictable they are: with gap_spread > 0 each gap's error sigma is gap_error x
+    # lognormal(0, gap_spread), and the predictor states a sigma for it, off from the true one by a factor
+    # lognormal(0, gap_stated_noise). gap_gate: act on a prediction (offload, prefetch) only when its stated
+    # sigma is at most this; otherwise the cache stays where it is and eviction deals with it as without one.
+    gap_spread: float = 0.0
+    gap_stated_noise: float = 0.0
+    gap_gate: float | None = None
     # A realistic CPU tier (needs profile.reload_ms). cpu_tokens: its capacity; every prefix is written to it
     # as it is computed (as LMCache does), least recently used sessions' copies are cut when it is full, and
     # a reload covers only what is still there. shared_link: reloads and prefetches queue on one GPU-CPU
@@ -373,6 +392,9 @@ class Simulator:
         self.active: dict[int, dict] = {}   # running requests, by session
         self.preemptions = 0
         self.tokens_offloaded = self.prefetches = 0
+        self.last_squeeze = -math.inf          # last time the pool was short of memory
+        self.gated = 0                        # predictions the confidence gate turned down
+        self.reload_late = 0                  # requests that waited for a prefetch still copying in
         self.transfer_wait = 0.0
         self.cpu_used = 0.0
         self.link_free = 0.0                  # when the shared GPU-CPU link is next idle
@@ -524,12 +546,14 @@ class Simulator:
         est = 0.0
         if p.predicted:
             est = self._predicted_remaining(st, r)
-        elif p.kind in ("llf", "srpt"):
+        elif p.kind in ("llf", "srpt", "edf_giveup"):
             est = estimate_remaining(r, p, self.cheap, self.cfg.profile)
         key = {"fcfs": lambda: (now,),
                "returning": lambda: (r.step == 0, now),
                "las": lambda: (st.attained, now),
                "edf": lambda: (st.deadline, now),
+               "edf_giveup": lambda: (st.deadline, now),
+               "edf_srpt": lambda: (math.floor(st.deadline / self.cfg.tie_s), est, st.deadline, now),
                "llf": lambda: (st.deadline - est, now),
                "srpt": lambda: (est, now),
                "continuum": lambda: (st.pin_until < now, st.session_start, now),
@@ -540,8 +564,10 @@ class Simulator:
     def _lost(self, item, now: float) -> bool:
         """The policy judges this turn unable to make its deadline."""
         p, st = self.policy, self.states[item[2]]
-        return (p.kind == "edf" and now > st.deadline) or \
-            (p.kind in ("llf", "srpt") and now + item[4] > st.deadline)
+        return (p.kind in ("edf", "edf_srpt") and now > st.deadline) or \
+            (p.kind in ("llf", "srpt") and now + item[4] > st.deadline) or \
+            (p.kind == "edf_giveup" and now + item[4] > st.deadline
+             and (self.cfg.giveup_pressure_s is None or now - self.last_squeeze <= self.cfg.giveup_pressure_s))
 
     def _predicted_remaining(self, st: _State, r: Req) -> float:
         """The stand-in predictor's estimate (the median sample), or 0 for a gated-out request."""
@@ -560,7 +586,9 @@ class Simulator:
             sd = math.sqrt(sum((x - mean) ** 2 for x in samples) / len(samples))
             if mean <= 0 or sd / mean > cfg.pred_gate:
                 return 0.0
-        return samples[len(samples) // 2]
+        if cfg.giveup_gate is not None and self.policy.kind == "edf_giveup" and spread > cfg.giveup_gate:
+            return 0.0                                                # not confident: never give up on it
+        return samples[min(len(samples) - 1, int(cfg.pred_quantile * len(samples)))]
 
     def _pop(self, now: float):
         """Best ready request. Turns the policy judges already lost wait behind all the others."""
@@ -628,6 +656,7 @@ class Simulator:
                     and not (cfg.preempt == "priority" and self._preempt_for(item, short, now)):
                 if was_idle:
                     self.idle[st.idx] = st
+                self.last_squeeze = now
                 heapq.heappush(self.ready, item)   # head of line waits for memory
                 return
             ranks = self._queue_ranks() if short > 0 and cfg.eviction != "lru" else None
@@ -637,6 +666,7 @@ class Simulator:
                 v.resident -= take
                 self.used -= take
                 self.tokens_evicted += take
+                self.last_squeeze = now
                 if v.resident <= 0:
                     del self.idle[v.idx]
             self.used += need
@@ -663,6 +693,7 @@ class Simulator:
                 self.recent_waits.append(now - item[3])
             if st.loaded_at > now and usable > 0:        # its prefetch is still copying in
                 self.transfer_wait += st.loaded_at - now
+                self.reload_late += 1
                 service += st.loaded_at - now
             st.loaded_at, st.prefetch_tokens, st.prefetch_seq = 0.0, 0, -1
             before_decode = service - cfg.profile.decode_ms * completion / 1000   # only read when preempting
@@ -808,7 +839,14 @@ class Simulator:
         if r.gap is not None:
             predicted = r.gap
             if cfg.gap_error > 0:
-                predicted *= math.exp(random.Random(f"{cfg.seed}:gap:{st.s.sid}:{st.i}").gauss(0, cfg.gap_error))
+                rng = random.Random(f"{cfg.seed}:gap:{st.s.sid}:{st.i}")
+                z = rng.gauss(0, 1)                      # drawn first: gap_spread 0 gives the earlier draws
+                sigma = cfg.gap_error * (math.exp(rng.gauss(0, cfg.gap_spread)) if cfg.gap_spread else 1.0)
+                predicted *= math.exp(sigma * z)
+                stated = sigma * (math.exp(rng.gauss(0, cfg.gap_stated_noise)) if cfg.gap_stated_noise else 1.0)
+                if cfg.gap_gate is not None and stated > cfg.gap_gate:
+                    self.gated += 1
+                    return
         if predicted < cfg.offload_after_s or st.resident <= 0:
             return
         tokens = st.resident
@@ -866,6 +904,8 @@ def summarize(sim: Simulator, horizon: float | None = None) -> dict:
         "transfer_wait_s": sim.transfer_wait,
         "link_wait_s": sim.link_wait,
         "prefill_wait_s": sim.prefill_wait,
+        "gated": sim.gated,
+        "reload_late": sim.reload_late,
         "cpu_hit_rate": sim.tokens_cpu_hit / sim.tokens_prompt if sim.tokens_prompt else None,
         "pinned_evicted": sim.pinned_evicted,
     }

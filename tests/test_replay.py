@@ -572,3 +572,26 @@ def test_step_engine_rejects_what_it_does_not_model():
     for bad in (dict(shared_prefill=True), dict(preempt="priority")):
         with pytest.raises(ValueError):
             Simulator(sessions, Config(slots=1, kv_tokens=1e6, profile=STEP, **bad))
+
+
+def test_confidence_gate_acts_only_on_confident_predictions():
+    """A gate of 0 turns every tool-gap prediction down (each counted, none acted on); a gate above every stated
+    sigma is the same as no gate; with spread 0 and no gate, the draws are the earlier ones (a gap_error-only run
+    is unchanged)."""
+    prof = Profile(decode_ms=10.0, prefill_ms=1.0, reload_ms=0.1)
+    raw = [two_step(f"s{i}", 0.3 * i, gap=20.0 + 5 * i) for i in range(6)]
+    sessions = build_sessions(raw, prof, unit="session")
+
+    def go(**kw):
+        cfg = Config(slots=2, kv_tokens=3000, profile=prof, policy="edf", deadline_mode="proportional", slack=3.0,
+                     offload_after_s=10.0, gap_error=1.0, **kw)
+        return Simulator(sessions, cfg).run()
+
+    shut = go(gap_spread=0.5, gap_gate=0.0)
+    assert shut.gated == 6 and shut.prefetches == 0
+    open_ = go(gap_spread=0.5, gap_gate=1e9)
+    free = go(gap_spread=0.5)
+    assert open_.gated == 0 and [t.latency for t in open_.turns] == [t.latency for t in free.turns]
+    assert open_.prefetches == free.prefetches > 0
+    old = go()
+    assert old.gated == 0 and old.prefetches > 0

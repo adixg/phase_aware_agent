@@ -21,6 +21,7 @@ as "x times burstier than recorded". Memory: one day's sessions per worker, a fe
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import math
 import multiprocessing as mp
@@ -39,8 +40,9 @@ ENGINES = {"slots": ("l40s", "l40s_offload"), "steps": ("l40s_steps", "l40s_step
 def tiers(engine: str) -> dict:
     """name: (profile, cpu_tokens as a multiple of the GPU pool, shared link)"""
     gpu, cpu = (PROFILES[n] for n in ENGINES[engine])
+    slow = dataclasses.replace(cpu, reload_ms=10 * cpu.reload_ms)
     return {"recompute": (gpu, None, False), "CPU tier 3.2x, shared link": (cpu, 3.2, True),
-            "CPU tier 1x, shared link": (cpu, 1.0, True)}
+            "CPU tier 1x, shared link": (cpu, 1.0, True), "CPU tier 3.2x, link 10x slower": (slow, 3.2, True)}
 
 
 TIERS = tiers("slots")
@@ -59,6 +61,50 @@ SCHEDULERS = {
     "oracle LLF + oracle evict + preempt": dict(policy="llf_oracle", eviction="oracle", preempt="priority"),
 }
 DEFAULT_SCHEDULERS = list(SCHEDULERS)[:6]
+# EDF + early give-up: EDF's order, but a turn whose remaining time can no longer fit its deadline waits behind
+# the rest. Oracle: the true remaining time; predicted: the median sample, or the 1/8 quantile (optimistic: gives up
+# only when even a low forecast misses).
+SCHEDULERS["EDF + oracle give-up"] = dict(policy="edf_giveup_oracle")
+for _err in (0.3, 1.0):
+    for _q, _qn in ((0.5, "median"), (0.125, "optimistic")):
+        SCHEDULERS[f"EDF + give-up, error {_err:g}, {_qn}"] = dict(policy="edf_giveup_pred", pred_error=_err, pred_quantile=_q)
+# variants: the lowest sample; act only on forecasts stating sigma <= 0.6 ("gated"); give up only within 60 s of
+# the pool being short of memory ("under pressure")
+SCHEDULERS["EDF + oracle give-up, under pressure"] = dict(policy="edf_giveup_oracle", giveup_pressure_s=60.0)
+for _err in (0.3, 1.0):
+    _base = dict(policy="edf_giveup_pred", pred_error=_err, pred_quantile=0.125)
+    SCHEDULERS[f"EDF + give-up, error {_err:g}, lowest"] = dict(_base, pred_quantile=0.0)
+    SCHEDULERS[f"EDF + give-up, error {_err:g}, optimistic, gated"] = dict(_base, giveup_gate=0.6)
+    SCHEDULERS[f"EDF + give-up, error {_err:g}, optimistic, under pressure"] = dict(_base, giveup_pressure_s=60.0)
+    SCHEDULERS[f"EDF + give-up, error {_err:g}, optimistic, gated, under pressure"] = dict(_base, giveup_gate=0.6, giveup_pressure_s=60.0)
+# SRPT on a predictor's remaining time (the turn's remaining compute + tool gaps): the truth x a per-session
+# lognormal bias (sigma = error x lognormal(0, 0.5)), the median of 8 samples. Error 0 is oracle SRPT's order.
+for _err in (0.0, 0.3, 0.6, 1.0):
+    SCHEDULERS[f"SRPT, predicted, error {_err:g}"] = dict(policy="srpt_pred", pred_error=_err)
+    for _tie in (60, 300):      # EDF, near-tied deadlines (same _tie-second bucket) shortest predicted first
+        SCHEDULERS[f"EDF + SRPT ties {_tie}s, error {_err:g}"] = dict(policy="edf_srpt_pred", pred_error=_err, tie_s=_tie)
+# The rollout planner (analysis/replay/planner.py) over EDF: at each free slot it scores EDF's best 3 by 120 s
+# rollouts under 8 sampled futures (the true future with lognormal `error`, refreshed every 3 user turns);
+# memory: also charge what each choice would evict; confidence: override EDF only if it wins in that share.
+PLANNERS = {
+    "planner, exact forecast": dict(error=0.0, memory=False),
+    "planner, exact forecast, memory-aware": dict(error=0.0, memory=True),
+    "planner, error 0.3, memory-aware": dict(error=0.3, memory=True),
+    "planner, error 1, memory-aware": dict(error=1.0, memory=True),
+    "planner, error 1, memory-aware, confidence 0.75": dict(error=1.0, memory=True, confidence=0.75),
+}
+for _name in PLANNERS:
+    SCHEDULERS[_name] = dict(policy="edf")
+# Predictive offload and prefetch (needs a CPU tier): when a call ends and the coming tool gap is predicted to
+# last 10 s or more, the cache leaves the GPU and is copied back just before the predicted return. Each gap's
+# error sigma is `error` x lognormal(0, 0.5); with a gate, only predictions stating a sigma under it are used.
+PREFETCH = dict(policy="edf", offload_after_s=10.0, gap_spread=0.5)
+SCHEDULERS["EDF + prefetch, exact tool times"] = dict(PREFETCH)
+for _err in (0.5, 1.0, 1.5, 2.0):
+    SCHEDULERS[f"EDF + prefetch, error {_err:g}"] = dict(PREFETCH, gap_error=_err)
+    for _gate in (0.5, 1.0):
+        if _gate < _err * 2:
+            SCHEDULERS[f"EDF + prefetch, error {_err:g}, gate {_gate:g}"] = dict(PREFETCH, gap_error=_err, gap_gate=_gate)
 _G: dict = {}
 
 
@@ -131,7 +177,17 @@ def config(task: dict, compress: float) -> Config:
 
 def run_one(task: dict) -> dict:
     sessions, compress, horizon = _G[(task["day"], task["load"])]
-    return {**task, **summarize(Simulator(sessions, config(task, compress), _G["cheap"]).run(), horizon)}
+    planner = None
+    if task["scheduler"] in PLANNERS:
+        from analysis.replay.planner import NoisyOracle, RolloutPlanner
+        kw = PLANNERS[task["scheduler"]]
+        planner = RolloutPlanner(NoisyOracle(error=kw["error"], samples=8), refresh_turns=3, candidates=3,
+                                 horizon=120.0, samples=8, confidence=kw.get("confidence", 0.0), memory=kw["memory"])
+    sim = Simulator(sessions, config(task, compress), _G["cheap"], planner=planner).run()
+    out = {**task, **summarize(sim, horizon)}
+    if planner is not None:
+        out.update(decisions=planner.decisions, changed=planner.changed)
+    return out
 
 
 def burstiness(sessions, compress: float, burst: float, window: float) -> tuple[float, float]:

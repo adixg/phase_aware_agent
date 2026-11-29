@@ -115,3 +115,25 @@ def test_rollout_charges_a_session_only_what_is_left_at_the_horizon():
     for deadline, ok in ((100 + 11, 1), (100 + 10.9, 0)):
         snap = {0: ("running", 4.0, aged(fc, 0), deadline), 1: ("ready", 100.0, [[(1.0, 0.0)]], 1e9)}
         assert planner._rollout(sim, snap, 0, 1, 100.0) == ok + 1
+
+
+def test_memory_cost_charges_the_caches_a_choice_would_evict():
+    """Pool 3000 tokens; session b idles with 1500 cached, 1000 more are used by a running request. Starting a
+    (a cold 1000-token prompt + 10 out) needs 1010 tokens, 500 free: 510 of b's cache go, so b's next call
+    recomputes them (1 ms per token: 0.51 s). Nothing is charged when the pool has room."""
+    from analysis.replay.planner import RolloutPlanner
+    from analysis.replay.sim import Config, Profile, Simulator, build_sessions
+    prof = Profile(decode_ms=1.0, prefill_ms=1.0)
+    raw = [{"sid": s, "start": 0.0, "requests": [
+        {"prompt": 1000, "lcp": 0, "completion": 10, "append": False, "user": True, "cat": "Read", "gap": 5000.0},
+        {"prompt": 1200, "lcp": 1000, "completion": 10, "append": True, "user": False, "cat": "__none__", "gap": None}]}
+        for s in "ab"]
+    sessions = build_sessions(raw, prof, unit="session")
+    for kv, want in ((3000, {1: 0.51}), (10_000, {})):
+        sim = Simulator(sessions, Config(slots=4, kv_tokens=kv, profile=prof, policy="edf"))
+        a, b = sim.states
+        b.i, b.resident, b.idle_since = 1, 1500.0, 0.0
+        sim.idle[b.idx] = b
+        sim.used = 1500.0 + 1000.0
+        cost = RolloutPlanner._memory_cost(sim, a.idx, now=1.0)
+        assert cost == pytest.approx(want)

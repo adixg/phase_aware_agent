@@ -1,0 +1,136 @@
+% of turns on time, load 0.95 of peak, 1 h burst window. FreeInference: 3 days (07-15, 07-22, 08-05); Copilot: 4 days (06-02..06-05).
+Columns: pool, tier, burst. Data: data/planner2/, data/srpt_pred/ (not in git).
+
+== planner (FreeInference), scale 2
+policy                           1M CPU tier  b1   1M CPU tier  b4   1M recompute b1   1M recompute b4   2M CPU tier  b1   2M CPU tier  b4   2M recompute b1   2M recompute b4
+EDF + LRU                                   96.4              95.6              42.3              43.4             100.0              99.4              91.5              79.1
+oracle SRPT                                 97.6              95.9              57.1              50.9              99.7              99.4              90.9              78.8
+planner, exact forecast, memory-aware              96.4              94.9              44.4              45.9             100.0              99.7              92.1              80.7
+planner, exact forecast                     96.4              95.3              40.8              41.5             100.0              99.7              91.5              79.4
+planner, error 0.3, memory-aware              97.9              96.2              39.6              44.0             100.0              99.7              91.8              79.1
+planner, error 1, memory-aware              96.7              94.6              40.8              42.1             100.0              99.7              90.9              78.5
+planner, error 1, memory-aware, confidence 0.75              96.4              95.6              42.3              43.4             100.0              99.4              91.5              80.4
+
+== predicted SRPT (FreeInference), scale 2
+policy                           1M CPU tier  b1   1M CPU tier  b4   1M recompute b1   1M recompute b4   2M CPU tier  b1   2M CPU tier  b4   2M recompute b1   2M recompute b4
+EDF + LRU                                   96.4              95.6              42.3              43.4             100.0              99.4              91.5              79.1
+SRPT, predicted, error 0                    97.6              95.9              57.1              50.9              99.7              99.4              90.9              78.8
+oracle SRPT                                 97.6              95.9              57.1              50.9              99.7              99.4              90.9              78.8
+SRPT, predicted, error 0.3                  88.8              81.0              44.4              48.1              96.7              90.8              83.4              70.9
+SRPT, predicted, error 1                    66.2              52.8              28.1              28.2              90.3              73.4              61.6              47.2
+SRPT, predicted, error 0.6                  76.4              64.2              34.7              36.4              93.4              78.8              71.6              58.2
+
+== predicted SRPT (Copilot), scale 2
+policy                         0.5M CPU tier  b1 0.5M CPU tier  b4 0.5M recompute b1 0.5M recompute b4   2M CPU tier  b1   2M CPU tier  b4   2M recompute b1   2M recompute b4
+oracle SRPT                                 96.1              89.9              86.0              78.2              97.3              93.3              97.3              93.4
+EDF + LRU                                   94.6              85.5              79.9              70.1              97.3              93.4              97.3              93.4
+SRPT, predicted, error 0                    96.1              89.9              86.0              78.2              97.3              93.3              97.3              93.4
+SRPT, predicted, error 0.3                  89.4              80.9              77.1              70.5              96.5              87.6              96.7              87.6
+SRPT, predicted, error 0.6                  76.3              69.5              63.5              59.4              95.1              80.6              95.2              80.7
+SRPT, predicted, error 1                    66.5              59.3              53.2              49.8              94.1              75.8              94.0              75.9
+
+== EDF + SRPT tie-break (FreeInference), scale 2
+policy                           1M CPU tier  b1   1M CPU tier  b4   1M recompute b1   1M recompute b4   2M CPU tier  b1   2M CPU tier  b4   2M recompute b1   2M recompute b4
+EDF + LRU                                   96.4              95.6              42.3              43.4             100.0              99.4              91.5              79.1
+oracle SRPT                                 97.6              95.9              57.1              50.9              99.7              99.4              90.9              78.8
+EDF + SRPT ties 60s, error 0                97.0              95.3              42.0              44.0             100.0              99.1              91.2              78.5
+EDF + SRPT ties 300s, error 0               96.7              95.3              45.0              46.2             100.0              99.4              90.6              78.8
+EDF + SRPT ties 60s, error 0.3              97.0              95.3              43.5              43.7              99.7              99.4              92.1              80.4
+EDF + SRPT ties 60s, error 1                97.0              95.3              41.4              44.6             100.0              99.1              92.1              79.7
+EDF + SRPT ties 300s, error 0.3              97.0              94.0              40.2              43.7             100.0              99.7              92.7              81.3
+EDF + SRPT ties 300s, error 1               97.0              95.6              42.0              43.4             100.0              99.1              92.1              81.0
+
+== EDF + SRPT tie-break (Copilot), scale 2
+policy                         0.5M CPU tier  b1 0.5M CPU tier  b4 0.5M recompute b1 0.5M recompute b4   2M CPU tier  b1   2M CPU tier  b4   2M recompute b1   2M recompute b4
+EDF + SRPT ties 60s, error 0                94.9              86.0              80.5              71.1              97.1              93.4              97.0              93.3
+oracle SRPT                                 96.1              89.9              86.0              78.2              97.3              93.3              97.3              93.4
+EDF + LRU                                   94.6              85.5              79.9              70.1              97.3              93.4              97.3              93.4
+EDF + SRPT ties 300s, error 0               94.9              86.5              80.3              72.9              97.3              93.2              97.4              93.4
+EDF + SRPT ties 60s, error 0.3              94.6              85.1              79.7              70.8              97.3              93.3              97.4              93.4
+EDF + SRPT ties 300s, error 0.3              94.7              84.8              80.9              72.5              97.1              93.3              97.2              93.2
+EDF + SRPT ties 300s, error 1               94.3              85.8              80.7              70.5              97.1              93.2              97.2              93.0
+EDF + SRPT ties 60s, error 1                94.5              85.3              80.3              70.5              97.3              93.3              97.1              93.3
+
+== EDF + early give-up (FreeInference), scale 2
+policy                           1M CPU tier  b1   1M CPU tier  b4   1M recompute b1   1M recompute b4   2M CPU tier  b1   2M CPU tier  b4   2M recompute b1   2M recompute b4
+oracle SRPT                                 97.6              95.9              57.1              50.9              99.7              99.4              90.9              78.8
+EDF + LRU                                   96.4              95.6              42.3              43.4             100.0              99.4              91.5              79.1
+EDF + oracle give-up                        98.5              97.5              52.3              51.6             100.0              99.4              92.1              81.0
+EDF + give-up, error 0.3, optimistic              95.2              90.2              48.3              49.1              99.1              96.8              91.5              77.8
+EDF + give-up, error 0.3, median              89.4              82.0              46.2              47.2              97.3              90.8              85.2              72.2
+EDF + give-up, error 1, median              69.2              53.5              29.0              27.2              90.6              74.4              64.4              47.8
+EDF + give-up, error 1, optimistic              84.3              79.1              37.2              41.5              95.2              88.0              82.2              68.4
+
+== EDF + early give-up (Copilot), scale 2
+policy                         0.5M CPU tier  b1 0.5M CPU tier  b4 0.5M recompute b1 0.5M recompute b4   2M CPU tier  b1   2M CPU tier  b4   2M recompute b1   2M recompute b4
+EDF + LRU                                   94.6              85.5              79.9              70.1              97.3              93.4              97.3              93.4
+oracle SRPT                                 96.1              89.9              86.0              78.2              97.3              93.3              97.3              93.4
+EDF + oracle give-up                        96.4              91.2              86.2              78.6              97.4              93.8              97.3              93.7
+EDF + give-up, error 0.3, optimistic              95.5              88.4              83.6              76.6              97.1              92.2              96.9              92.3
+EDF + give-up, error 0.3, median              90.1              83.2              78.7              72.8              96.4              88.6              96.5              88.7
+EDF + give-up, error 1, optimistic              86.0              79.7              74.0              68.2              96.1              86.2              96.2              86.0
+EDF + give-up, error 1, median              67.6              60.9              53.7              50.8              94.3              76.7              94.3              76.2
+
+== give-up gate/pressure (FreeInference), scale 2
+policy                           1M CPU tier  b1   1M CPU tier  b4   1M recompute b1   1M recompute b4   2M CPU tier  b1   2M CPU tier  b4   2M recompute b1   2M recompute b4
+EDF + LRU                                   96.4              95.6              42.3              43.4             100.0              99.4              91.5              79.1
+EDF + oracle give-up                        98.5              97.5              52.3              51.6             100.0              99.4              92.1              81.0
+EDF + oracle give-up, under pressure              98.5              97.5              52.3              51.6             100.0              99.4              92.1              81.6
+EDF + give-up, error 0.3, lowest              97.3              93.4              49.5              48.7             100.0              97.2              90.6              81.0
+EDF + give-up, error 0.3, optimistic, gated              95.8              92.4              48.9              51.3              99.4              98.1              92.1              79.4
+EDF + give-up, error 1, optimistic              84.3              79.1              37.2              41.5              95.2              88.0              82.2              68.4
+EDF + give-up, error 0.3, optimistic, gated, under pressure              95.8              92.4              48.9              51.3              99.4              97.5              92.1              79.1
+EDF + give-up, error 0.3, optimistic, under pressure              95.2              90.2              48.3              49.1              99.1              96.8              91.5              78.2
+EDF + give-up, error 1, optimistic, gated              96.7              96.2              41.1              40.2             100.0              99.1              91.2              79.4
+EDF + give-up, error 1, lowest              90.9              85.4              44.7              44.9              97.9              91.5              87.6              70.3
+EDF + give-up, error 0.3, optimistic              95.2              90.2              48.3              49.1              99.1              96.8              91.5              77.8
+EDF + give-up, error 1, optimistic, gated, under pressure              96.7              96.2              41.1              40.2             100.0              99.4              91.2              81.0
+EDF + give-up, error 1, optimistic, under pressure              84.3              79.7              37.2              41.5              95.2              87.7              77.6              67.7
+
+== give-up gate/pressure (Copilot), scale 2
+policy                         0.5M CPU tier  b1 0.5M CPU tier  b4 0.5M recompute b1 0.5M recompute b4   2M CPU tier  b1   2M CPU tier  b4   2M recompute b1   2M recompute b4
+EDF + LRU                                   94.6              85.5              79.9              70.1              97.3              93.4              97.3              93.4
+EDF + oracle give-up                        96.4              91.2              86.2              78.6              97.4              93.8              97.3              93.7
+EDF + oracle give-up, under pressure              96.6              91.1              85.8              79.0              97.3              93.7              97.3              93.7
+EDF + give-up, error 1, optimistic              86.0              79.7              74.0              68.2              96.1              86.2              96.2              86.0
+EDF + give-up, error 1, lowest              91.0              83.4              77.7              71.9              96.8              89.8              96.5              89.6
+EDF + give-up, error 0.3, optimistic, gated              95.6              88.3              83.2              76.4              97.1              92.9              97.3              92.7
+EDF + give-up, error 0.3, optimistic, gated, under pressure              95.3              88.4              83.1              76.1              97.1              92.9              97.0              92.7
+EDF + give-up, error 0.3, optimistic, under pressure              95.3              88.4              83.4              76.6              97.2              92.6              96.9              92.4
+EDF + give-up, error 0.3, optimistic              95.5              88.4              83.6              76.6              97.1              92.2              96.9              92.3
+EDF + give-up, error 1, optimistic, under pressure              86.1              79.7              73.6              68.2              96.1              86.0              96.2              85.9
+EDF + give-up, error 0.3, lowest              95.6              89.1              83.5              77.0              97.1              93.2              97.1              93.0
+EDF + give-up, error 1, optimistic, gated              94.6              85.8              79.9              71.2              97.4              93.1              97.4              92.8
+EDF + give-up, error 1, optimistic, gated, under pressure              94.3              85.5              80.1              71.3              97.1              92.8              97.3              93.0
+
+== give-up gate/pressure (FreeInference), scale 4
+policy                           1M CPU tier  b1   1M CPU tier  b4   1M recompute b1   1M recompute b4   2M CPU tier  b1   2M CPU tier  b4   2M recompute b1   2M recompute b4
+EDF + LRU                                  100.0             100.0              84.6              81.3             100.0             100.0             100.0             100.0
+EDF + oracle give-up, under pressure             100.0             100.0              87.9              85.8             100.0             100.0             100.0             100.0
+EDF + oracle give-up                       100.0             100.0              87.9              85.8             100.0             100.0             100.0             100.0
+EDF + give-up, error 0.3, optimistic, gated             100.0             100.0              87.9              82.9             100.0             100.0             100.0             100.0
+EDF + give-up, error 1, optimistic, gated, under pressure             100.0             100.0              85.2              82.0             100.0             100.0             100.0             100.0
+EDF + give-up, error 1, lowest              97.6              97.5              82.5              77.5              99.7              98.7              98.5              95.9
+EDF + give-up, error 1, optimistic, under pressure              94.9              94.0              80.4              75.3              99.7              97.2              96.7              93.4
+EDF + give-up, error 1, optimistic, gated             100.0             100.0              85.2              82.0             100.0             100.0             100.0             100.0
+EDF + give-up, error 1, optimistic              94.9              94.0              80.4              75.3              99.7              97.2              96.7              93.4
+EDF + give-up, error 0.3, optimistic, gated, under pressure             100.0             100.0              87.9              82.9             100.0             100.0             100.0             100.0
+EDF + give-up, error 0.3, lowest             100.0             100.0              87.3              82.9             100.0             100.0             100.0             100.0
+EDF + give-up, error 0.3, optimistic, under pressure             100.0             100.0              87.6              82.3             100.0             100.0             100.0             100.0
+EDF + give-up, error 0.3, optimistic             100.0             100.0              87.6              82.3             100.0             100.0             100.0             100.0
+
+== give-up gate/pressure (Copilot), scale 4
+policy                         0.5M CPU tier  b1 0.5M CPU tier  b4 0.5M recompute b1 0.5M recompute b4   2M CPU tier  b1   2M CPU tier  b4   2M recompute b1   2M recompute b4
+EDF + oracle give-up, under pressure              99.2              97.8              95.3              94.1              98.1              95.9              97.9              95.9
+EDF + LRU                                   99.1              97.6              92.6              91.6              98.0              95.7              97.8              96.0
+EDF + oracle give-up                        99.2              97.8              95.3              94.0              97.8              95.8              97.8              95.9
+EDF + give-up, error 0.3, lowest              99.1              97.6              94.8              93.5              97.8              95.8              97.8              95.9
+EDF + give-up, error 1, optimistic, under pressure              95.3              92.6              89.7              88.2              97.8              93.8              97.8              93.9
+EDF + give-up, error 1, optimistic              95.3              92.7              89.7              88.0              98.1              93.7              98.0              93.5
+EDF + give-up, error 1, optimistic, gated              99.1              97.7              93.2              91.7              98.0              95.7              97.8              96.1
+EDF + give-up, error 1, lowest              97.3              95.5              92.4              90.3              98.1              94.8              98.1              94.7
+EDF + give-up, error 0.3, optimistic              99.1              97.7              94.6              93.5              98.0              95.8              98.0              95.9
+EDF + give-up, error 0.3, optimistic, gated, under pressure              99.1              97.8              95.2              93.5              98.0              96.0              97.9              95.8
+EDF + give-up, error 0.3, optimistic, under pressure              99.1              97.6              94.6              93.5              98.0              96.0              97.8              95.9
+EDF + give-up, error 0.3, optimistic, gated              99.1              97.8              95.2              93.5              97.8              95.9              97.8              95.8
+EDF + give-up, error 1, optimistic, gated, under pressure              99.1              97.6              93.2              91.7              98.1              95.9              97.9              96.1

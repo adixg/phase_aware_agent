@@ -153,6 +153,10 @@ class RolloutPlanner:
     confidence: float = 0.0          # override the policy only for a candidate that beats its choice in at
                                      # least this share of the samples (0: best mean wins, ties to the policy)
     trace: list | None = None        # a list to append each decision's details to, for inspection
+    memory: bool = False             # charge each candidate what starting it costs in KV memory: the idle
+                                     # caches it would evict (their next call recomputes or reloads them)
+                                     # and its own prefix already gone. Only at the decision being scored;
+                                     # the rollout's later choices ignore memory.
 
     def on_ready(self, sim, st, now: float) -> None:
         """A request became ready: at the start of every `refresh_turns`-th user turn, re-forecast."""
@@ -170,7 +174,9 @@ class RolloutPlanner:
         least that share of the samples, or the policy's choice stands."""
         self.decisions += 1
         snapshot = self._snapshot(sim, now, cands)
-        scores = {c[2]: [self._rollout(sim, snapshot, j, c[2], now) for j in range(self.samples)] for c in cands}
+        costs = {c[2]: (self._memory_cost(sim, c[2], now) if self.memory else {}) for c in cands}
+        scores = {c[2]: [self._rollout(sim, snapshot, j, c[2], now, costs[c[2]]) for j in range(self.samples)]
+                  for c in cands}
         base = scores[cands[0][2]]
         best, best_mean = cands[0], sum(base) / len(base)
         for c in cands[1:]:
@@ -214,7 +220,38 @@ class RolloutPlanner:
                 snap[st.idx] = ("gap", gap_left, futures, st.deadline)
         return snap
 
-    def _rollout(self, sim, snap: dict, j: int, first: int, now: float) -> float:
+    @staticmethod
+    def _memory_cost(sim, idx: int, now: float) -> dict[int, float]:
+        """Extra seconds on each session's next call if session `idx` starts now: the simulator's own
+        eviction order applied to a copy of the idle caches. Evicted tokens are reloaded if the CPU
+        tier still holds them, else recomputed; `idx` itself pays for its prefix already gone."""
+        cfg, p = sim.cfg, sim.cfg.profile
+        st = sim.states[idx]
+        r = st.s.reqs[st.i]
+        prompt, base, completion = st.resume or (r.prompt, r.base, r.completion)
+        usable = min(st.resident, base)
+        cost_per = lambda v, tok: (p.reload_ms if p.reload_ms is not None and v.cpu >= tok else p.prefill_ms) * tok / 1000
+        out = {}
+        if base > usable:                                  # its own prefix, recomputed or reloaded
+            out[idx] = cost_per(st, base - usable) if p.reload_ms is not None else p.prefill_ms * (base - usable) / 1000
+        need = min(prompt + completion, cfg.kv_tokens) - usable
+        free = cfg.kv_tokens - sim.used + (st.resident - usable)
+        if need <= free:
+            return out
+        ranks = sim._queue_ranks() if cfg.eviction != "lru" else None
+        idle = [v for v in sim.idle.values() if v.idx != idx and v.resident > 0]
+        idle.sort(key=lambda v: sim._score(v, now, ranks), reverse=True)
+        short = need - free
+        for v in idle:
+            if short <= 0:
+                break
+            take = min(v.resident, short)
+            if v.i < len(v.s.reqs):                        # only a session that will come back pays
+                out[v.idx] = out.get(v.idx, 0.0) + cost_per(v, take)
+            short -= take
+        return out
+
+    def _rollout(self, sim, snap: dict, j: int, first: int, now: float, extra: dict | None = None) -> float:
         """Sessions on time under sample j when session `first` starts its next call now and every
         later choice is EDF. A session still going at the horizon counts as on time if what is left
         of it, run alone from there, still makes its deadline: the rest of a call or a wait it is in
@@ -243,8 +280,10 @@ class RolloutPlanner:
         heapq.heapify(ready)
         finished = {}
 
+        extra = dict(extra or {})
+
         def start(t, idx):
-            push(t + left[idx][pos[idx]][0], 1, idx)
+            push(t + left[idx][pos[idx]][0] + extra.pop(idx, 0.0), 1, idx)   # a memory cost, once
 
         # the decision being scored: `first` takes the free slot now
         start(now, first)
