@@ -630,3 +630,45 @@ def test_time_alone_at_a_reference_batch():
     assert t8 == pytest.approx((2000 / 993 * shared + 1.5 * 0.1 * 2000 + 10 * (shared + 0.5)
                                 + 0.05 * 10 * (3000 + 5) / 1000) / 1000)
     assert t8 > t1
+
+
+def test_forecast_quantile_table_gives_up_below_p():
+    """A {probability: quantile} table read at pred_quantile: quantiles all equal to the truth give up as the oracle
+    does; quantiles far below the truth (an optimistic forecast) never give up, as EDF."""
+    prof = Profile(decode_ms=10.0, prefill_ms=1.0)
+    raw = [two_step(f"s{i}", 0.2 * i, gap=2.0 + i) for i in range(8)]
+    sessions = build_sessions(raw, prof, unit="session")
+
+    def go(policy, **kw):
+        cfg = Config(slots=1, kv_tokens=100000, profile=prof, policy=policy, deadline_mode="proportional", slack=1.5, **kw)
+        return [t.latency for t in Simulator(sessions, cfg, Cheap(sessions, prof)).run().turns]
+
+    keys = [(s.sid, i) for s in sessions for i in range(len(s.reqs))]
+    exact = {k: (2.0, {0.05: 2.0, 0.5: 2.0, 0.9: 2.0}) for k in keys}
+    tiny = {k: (2.0, {0.05: 1e-6, 0.5: 1e-6, 0.9: 1e-6}) for k in keys}
+    assert go("edf_giveup_pred", pred_table=exact, pred_quantile=0.1) == go("edf_giveup_oracle")
+    assert go("edf_giveup_pred", pred_table=tiny, pred_quantile=0.1) == go("edf")
+
+
+def test_backfill_runs_a_fitting_call_while_the_first_waits_for_memory():
+    """A big call holds most of the pool; a second big call (first in line by deadline) does not fit and waits. With
+    backfilling, a smaller call that fits in the free memory starts meanwhile, and it finishes earlier than without;
+    with room for everything, backfilling changes nothing."""
+    prof = Profile(decode_ms=10.0, prefill_ms=1.0)
+    raw = [raw_session("big1", 0.0, [raw_req(2500, 100, user=True, gap=None)]),
+           raw_session("big2", 0.01, [raw_req(2500, 100, user=True, gap=None)]),
+           raw_session("small", 0.02, [raw_req(300, 1000, user=True, gap=None)])]
+    sessions = build_sessions(raw, prof, unit="session")
+    cheap = Cheap(build_sessions([two_step(f"h{i}", i) for i in range(4)], prof), prof)
+
+    def go(kv, **kw):
+        cfg = Config(slots=3, kv_tokens=kv, profile=prof, policy="edf", deadline_mode="proportional", slack=4.0, **kw)
+        sim = Simulator(sessions, cfg, cheap).run()
+        return sim, {round(t.arrival, 3): t.latency for t in sim.turns}
+
+    (roomy, a), (roomy_bf, b) = go(100000), go(100000, backfill=True)
+    assert roomy_bf.backfills == 0 and a == b
+    (tight, c), (tight_bf, d) = go(4000), go(4000, backfill=True)
+    assert tight.backfills == 0 and tight_bf.backfills == 1
+    assert d[0.02] < c[0.02]                     # the small call no longer waits behind the blocked one
+    assert len(d) == len(c) == 3

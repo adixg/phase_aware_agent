@@ -32,12 +32,14 @@ PROFILES = {
     "l40s": Profile(decode_ms=22.4, prefill_ms=0.046, overhead_ms=140.0),  # measured, validate.py
     "l40s_offload": Profile(decode_ms=22.4, prefill_ms=0.046, overhead_ms=140.0, reload_ms=0.0022),
     "trace": Profile(decode_ms=4.0, prefill_ms=0.134),                     # FreeInference medians
-    # step engine, PROVISIONAL until fitted from scripts/step_profile.sbatch: weights (15 GB) read once a step
-    # and each KV token (56 KB) once per decoding request, at the L40S's 864 GB/s; prompt cost as measured
-    "l40s_steps": Profile(decode_ms=0.0, prefill_ms=0.0, overhead_ms=120.0, step_ms=18.0, step_prefill_ms=0.046,
-                          step_seq_ms=0.2, step_kv_ms=0.066, step_tokens=2048),
-    "l40s_steps_offload": Profile(decode_ms=0.0, prefill_ms=0.0, overhead_ms=120.0, step_ms=18.0, step_prefill_ms=0.046,
-                                  step_seq_ms=0.2, step_kv_ms=0.066, step_tokens=2048, reload_ms=0.0022),
+    # step engine on the L40S, fitted by scripts/step_fit.py to results/traces/stepprof-7408418 (vLLM 0.31, Qwen2.5-7B,
+    # chunks of 2048, 457,824 KV tokens): decode steps within 1% (median), prompts alone 1%, beside decoders 4%.
+    # Deadlines: time with 7 other requests decoding beside (ref_batch=8).
+    "l40s_steps": Profile(decode_ms=0.0, prefill_ms=0.0, step_ms=20.17, step_prefill_ms=0.0630, step_seq_ms=0.102,
+                          step_kv_ms=0.0768, step_tokens=2048, step_attn_ms=2.290, step_mix=1.08, ref_batch=8),
+    "l40s_steps_offload": Profile(decode_ms=0.0, prefill_ms=0.0, step_ms=20.17, step_prefill_ms=0.0630, step_seq_ms=0.102,
+                                  step_kv_ms=0.0768, step_tokens=2048, step_attn_ms=2.290, step_mix=1.08, ref_batch=8,
+                                  reload_ms=0.0022),
     # H200, fitted by scripts/step_fit.py to results/traces/stepprof-7408425 (vLLM 0.31, Qwen2.5-7B, chunks of 8192,
     # 2.06M KV tokens): decode steps within 10% (median), prompts alone within 2%, prompts beside decoders 4%.
     # The slot engine's equivalent: one output token per 8-decoder step at a 16K context. CPU tier: PCIe 5,
