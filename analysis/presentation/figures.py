@@ -530,6 +530,60 @@ def combined_attribution():
                                          "intervals over sessions; shares are of the summed actual seconds at each step.")
 
 
+def duration_trees():
+    """14: the tool-duration trees: what they rely on (shuffle importance) and where they beat predictor 2 (by tool)."""
+    folder = os.path.join(os.path.dirname(COMP), "tool_duration")
+    path = os.path.join(folder, "gbt_duration_internals.json")
+    if not os.path.exists(path):
+        print("  14_duration_trees skipped: run python -m prediction.compare.explain_gbt --model gbt_duration first")
+        return
+    d = json.load(open(path))
+    names = {"cat": "this round's tool", "cat2": "previous round's tool", "cat3": "tool 2 rounds back", "harness": "harness",
+             "model": "LLM", "finish": "response's finish reason", "step": "step", "width": "tools in this round",
+             "samecat": "same tool's last time this session", "prevdur": "previous round's time",
+             "completion": "response's output tokens", "gen_s": "response's generation time",
+             "prev_result_tokens": "previous result size", "prev_errors": "previous round's errors",
+             "turn_stall_s": "round time so far this turn", "sess_wall_s": "session's mean turn time",
+             "user_work_s": "user's mean work per turn"}
+    in_table = {"cat", "samecat", "prevdur"}
+    imp = d["shuffle_importance"]
+    items = list(imp["by_feature"].items())[::-1]
+    tr = read(os.path.join(folder, "gbt_duration_tune_rows.csv"))
+    cats, counts = np.unique(tr["cat"], return_counts=True)
+    keep = [c for c, n in sorted(zip(cats, counts), key=lambda x: -x[1]) if n >= 300]
+    by_cat = []
+    for c in ["all tools"] + keep:
+        m = np.ones(len(tr["cat"]), bool) if c == "all tools" else tr["cat"] == c
+        by_cat.append((c, int(m.sum()), *reduction(tr["trees_crps_s"][m], tr["p2_crps_s"][m], np.zeros(m.sum()), tr["session"][m], (0,))))
+    table("14_duration_trees", ["kind", "name", "value", "ci_low", "ci_high", "rows"],
+          [("shuffle_importance", f, round(v["relative"], 5), "", "", imp["rows"]) for f, v in items[::-1]]
+          + [("reduction_vs_p2_pooled", c, round(p, 5), round(lo, 5), round(hi, 5), n) for c, n, p, lo, hi in by_cat])
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(13, 5.6), gridspec_kw={"width_ratios": [1.1, 1]})
+    for i, (f, v) in enumerate(items):
+        a1.barh(i, v["relative"], height=0.62, color="#86b6ef" if f in in_table else TREES)
+        a1.text(max(v["relative"], 0) + 0.003, i, f"{100 * v['relative']:+.1f}%", va="center", fontsize=9)
+    a1.set_yticks(range(len(items)), [names[f] for f, _ in items])
+    a1.xaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1, decimals=0))
+    a1.set_xlim(right=max(v["relative"] for _, v in items) * 1.22)
+    a1.set_xlabel("Rise in CRPS when the feature is shuffled")
+    a1.set_title("What the trees use (light = also in predictor 2's table)", fontsize=12)
+    a1.grid(axis="y", visible=False)
+    rows_ = by_cat[::-1]
+    for i, (c, _, p, lo, hi) in enumerate(rows_):
+        colour = INK if c == "all tools" else TREES
+        a2.plot([lo, hi], [i, i], color=colour, lw=2.2, solid_capstyle="round")
+        a2.plot(p, i, "o", color=colour, ms=8, mec=SURFACE, mew=2)
+    a2.axvline(0, color=INK2, lw=1)
+    a2.set_yticks(range(len(rows_)), [f"{c}  ({n:,})" for c, n, *_ in rows_])
+    a2.xaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1, decimals=0))
+    a2.set_xlabel("CRPS reduction of the trees over predictor 2 (rows pooled across steps)")
+    a2.set_title("Where the trees beat predictor 2, by tool", fontsize=12)
+    a2.grid(axis="y", visible=False)
+    fig.tight_layout()
+    save(fig, "14_duration_trees", f"Trees and tables fitted on May 17 - Aug 15, scored on Aug 16 - 22 ({imp['rows']:,} rounds; the "
+                                   f"validation week is not read); {imp['repeats']} shuffles per feature; 95% bootstrap intervals over sessions.")
+
+
 def main():
     print(f"writing to {OUT}/figures and {OUT}/tables")
     gates()
@@ -545,6 +599,7 @@ def main():
     time_left_ranking()
     combined_by_step()
     combined_attribution()
+    duration_trees()
 
 
 if __name__ == "__main__":

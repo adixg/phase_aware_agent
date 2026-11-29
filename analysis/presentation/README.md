@@ -16,6 +16,7 @@ wrote, so no week is read a second time:
 | `data/freeinference/predictions/validation/*.csv` | Aug 16-22 (validation of predictors 1-3 and the combined forecast) | `python -m analysis.dag.predictions_vs_actual`, `analysis/dag/combined_eval.py` |
 | `data/freeinference/compare/next_tool/*.csv` | Aug 23 - Sep 1 (validation of the model comparison) | `python -m prediction.compare.run --validate` |
 | `data/freeinference/compare/next_tool/gbt_next_tool_internals.json` | importance: fit to Aug 15, scored Aug 16-22 | `python -m prediction.compare.explain_gbt` |
+| `data/freeinference/compare/tool_duration/gbt_duration_internals.json`, `gbt_duration_tune_rows.csv` | importance and per-tool scores: fit to Aug 15, scored Aug 16-22 | `python -m prediction.compare.explain_gbt --model gbt_duration` |
 
 The two groups use **different weeks**; each figure names its week, and their numbers should not share one table.
 To attach each request's harness to the comparison files, the script also rebuilds the next-tool feature rows of
@@ -38,6 +39,7 @@ Aug 23 - Sep 1 (features only, no scoring).
 | `11_time_left_ranking` | Share of session pairs put in the right shortest-first order (same day, same turn index, users with a history) | Aug 16-22 |
 | `12_combined_by_step` | The online forecast and predictor 3 alone against the history baseline, at each step of the turn | Aug 16-22 |
 | `13_combined_attribution` | Where the online forecast's gain comes from: all three vs the baseline, predictor 3 alone vs the baseline, predictors 1 + 2 added to predictor 3; and the share of the actual time left that lies in the rest of the current turn | Aug 16-22 |
+| `14_duration_trees` | The tool-duration trees: rise in CRPS when each feature is shuffled, and their CRPS reduction over predictor 2 per tool (skipped until `explain_gbt --model gbt_duration` has run) | Aug 16-22 |
 
 ## Method notes
 
