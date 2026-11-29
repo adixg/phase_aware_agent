@@ -343,7 +343,8 @@ class Config:
     cpu_tokens: float = math.inf
     shared_link: bool = False
     # Continuum's KV time-to-live: after a tool call the session's cache cannot be evicted for
-    # tau* = argmax_tau P(tool done by tau) x (recent queueing delay + cost to restore the cache) - tau,
+    # tau* = argmax_tau P(tool done by tau) x (recent queueing delay + cost to restore the cache) - tau (the paper's
+    # objective divided by the request's memory share, with its memoryfulness factor eta taken as 1),
     # P from the tool category's training-week gaps; with no other room, the latest-arrived pinned
     # session is evicted first.
     pin: str = "none"                # none | ttl
@@ -923,7 +924,13 @@ class Simulator:
         if not gaps:
             return 0.0
         queueing = sum(self.recent_waits) / len(self.recent_waits) if self.recent_waits else 0.0
-        restore = st.resident * (cfg.profile.reload_ms if cfg.profile.reload_ms is not None else cfg.profile.prefill_ms) / 1000
+        p = cfg.profile                                  # what losing the cache costs: reload it, or recompute it
+        if p.reload_ms is not None:
+            restore = st.resident * p.reload_ms / 1000
+        elif p.step_ms is not None:                      # the step engine's prompt cost (its prefill_ms is unused, 0)
+            restore = call_time(p, st.resident, st.resident, 0) - p.overhead_ms / 1000
+        else:
+            restore = st.resident * p.prefill_ms / 1000
         n = len(gaps)
         best, best_tau = 0.0, 0.0                       # tau = 0: no pin
         for k in range(min(n, 64)):                      # candidate taus at quantiles of past durations
