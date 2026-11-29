@@ -1,0 +1,41 @@
+{
+ "model": "catboost_time_left",
+ "task": "time_left",
+ "tuned_on": [
+  "2026-08-16",
+  "2026-08-22"
+ ],
+ "tried": [
+  {
+   "settings": {
+    "depth": 4,
+    "iterations": 140,
+    "one_hot_max_size": 32
+   },
+   "crps": 2597.4169562687334
+  },
+  {
+   "settings": {
+    "depth": 6,
+    "iterations": 200,
+    "one_hot_max_size": 32
+   },
+   "crps": 2612.551887039538
+  },
+  {
+   "settings": {
+    "depth": 4,
+    "iterations": 140,
+    "one_hot_max_size": 32,
+    "log_target": false
+   },
+   "crps": 2677.5800837827865
+  }
+ ],
+ "chosen": {
+  "depth": 4,
+  "iterations": 140,
+  "one_hot_max_size": 32
+ },
+ "commit": "3260401"
+}

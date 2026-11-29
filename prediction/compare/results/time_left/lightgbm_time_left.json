@@ -1,0 +1,41 @@
+{
+ "model": "lightgbm_time_left",
+ "task": "time_left",
+ "role": "challenger",
+ "settings": {
+  "num_leaves": 15,
+  "min_child_samples": 100,
+  "iterations": 160
+ },
+ "validated_on": [
+  "2026-08-23",
+  "2026-09-01"
+ ],
+ "commit": "3260401",
+ "summary": {
+  "rows": 6843,
+  "primary": 3119.2391097405416,
+  "crps": 3119.2391097405416,
+  "ae_median": 3757.592047548606,
+  "below_p10": 0.104340201665936,
+  "below_p50": 0.4892590968873301,
+  "below_p90": 0.866286716352477
+ },
+ "vs_baseline": {
+  "against": "turn_index_table",
+  "reduction": 0.09308847323059713,
+  "ci": [
+   0.0716929082967034,
+   0.11679874790160076
+  ]
+ },
+ "vs_reference": {
+  "against": "table_time_left",
+  "reduction": 0.0371867328950623,
+  "ci": [
+   0.017803721180426446,
+   0.05877905010805692
+  ]
+ },
+ "rows_file": "data/freeinference/compare/time_left/lightgbm_time_left.csv"
+}

@@ -1,0 +1,32 @@
+{
+ "model": "hgb_quantile_time_left",
+ "task": "time_left",
+ "tuned_on": [
+  "2026-08-16",
+  "2026-08-22"
+ ],
+ "tried": [
+  {
+   "settings": {
+    "max_leaf_nodes": 7,
+    "min_samples_leaf": 150,
+    "iterations": 100
+   },
+   "crps": 2593.3193595790754
+  },
+  {
+   "settings": {
+    "max_leaf_nodes": 15,
+    "min_samples_leaf": 100,
+    "iterations": 150
+   },
+   "crps": 2580.8156053727034
+  }
+ ],
+ "chosen": {
+  "max_leaf_nodes": 15,
+  "min_samples_leaf": 100,
+  "iterations": 150
+ },
+ "commit": "3260401"
+}

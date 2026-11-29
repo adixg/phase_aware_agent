@@ -1,0 +1,41 @@
+{
+ "model": "hgb_quantile_time_left",
+ "task": "time_left",
+ "role": "challenger",
+ "settings": {
+  "max_leaf_nodes": 15,
+  "min_samples_leaf": 100,
+  "iterations": 150
+ },
+ "validated_on": [
+  "2026-08-23",
+  "2026-09-01"
+ ],
+ "commit": "3260401",
+ "summary": {
+  "rows": 6843,
+  "primary": 3105.2171787630123,
+  "crps": 3105.2171787630123,
+  "ae_median": 3761.897298054367,
+  "below_p10": 0.10740903112669882,
+  "below_p50": 0.49627356422621655,
+  "below_p90": 0.8661405816162502
+ },
+ "vs_baseline": {
+  "against": "turn_index_table",
+  "reduction": 0.09708643425472327,
+  "ci": [
+   0.07385855256426854,
+   0.12230691454199166
+  ]
+ },
+ "vs_reference": {
+  "against": "table_time_left",
+  "reduction": 0.041436969681312774,
+  "ci": [
+   0.021901072853461705,
+   0.06308807196873757
+  ]
+ },
+ "rows_file": "data/freeinference/compare/time_left/hgb_quantile_time_left.csv"
+}
