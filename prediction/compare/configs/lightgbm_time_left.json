@@ -1,0 +1,24 @@
+{
+  "task": "time_left",
+  "kind": "lightgbm_time_left",
+  "role": "challenger",
+  "grid": [
+    {
+      "num_leaves": 7,
+      "min_child_samples": 150,
+      "iterations": 110
+    },
+    {
+      "num_leaves": 15,
+      "min_child_samples": 100,
+      "iterations": 160
+    },
+    {
+      "num_leaves": 7,
+      "min_child_samples": 150,
+      "iterations": 110,
+      "log_target": false
+    }
+  ],
+  "notes": "Frozen 19-quantile grid, monotone rearrangement and 200 interpolated points. Log1p unless log_target is false."
+}
