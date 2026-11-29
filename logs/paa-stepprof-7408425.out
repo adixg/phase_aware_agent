@@ -1,0 +1,77 @@
+---------------------------------------
+Begin Slurm Prolog: Nov-29-2026 12:47:14
+Job ID:    7408425
+User ID:   aghosh367
+Account:   coc
+Job name:  paa-stepprof
+Partition: ice-gpu
+QOS:       coc-ice
+---------------------------------------
+node atl1-1-03-018-2-0.pace.gatech.edu  gpu NVIDIA H200
+vllm 0.31.0
+vllm serve /home/hice1/aghosh367/scratch/hf_cache/hub/models--Qwen--Qwen2.5-7B-Instruct/snapshots/a09a35458c702b33eeacc393d103063234e8bc28/ --served-model-name Qwen/Qwen2.5-7B-Instruct --port 53907 --max-num-seqs 32 --max-model-len 32768 --gpu-memory-utilization 0.90 --enable-prompt-tokens-details --enable-prefix-caching --generation-config vllm
+vLLM up on port 53907
+{"exp": "decode", "n": 1, "context": 512, "kv_tokens": 576.0, "prefill_tokens": 0, "step_ms": 4.719769116491079, "step_ms_mean": 4.715947998966288, "steps": 127}
+{"exp": "decode", "n": 2, "context": 512, "kv_tokens": 1152.0, "prefill_tokens": 0, "step_ms": 4.830711986869574, "step_ms_mean": 4.856876799836755, "steps": 250}
+{"exp": "decode", "n": 4, "context": 512, "kv_tokens": 2304.0, "prefill_tokens": 0, "step_ms": 5.095861153677106, "step_ms_mean": 5.149939712735423, "steps": 498}
+{"exp": "decode", "n": 8, "context": 512, "kv_tokens": 4608.0, "prefill_tokens": 0, "step_ms": 6.199911469593644, "step_ms_mean": 6.4057856657630365, "steps": 994}
+{"exp": "decode", "n": 16, "context": 512, "kv_tokens": 9216.0, "prefill_tokens": 0, "step_ms": 10.310637066140771, "step_ms_mean": 10.303066185614103, "steps": 1970}
+{"exp": "decode", "n": 32, "context": 512, "kv_tokens": 18432.0, "prefill_tokens": 0, "step_ms": 10.528341634199023, "step_ms_mean": 10.457159821263572, "steps": 3906}
+{"exp": "decode", "n": 1, "context": 4096, "kv_tokens": 4160.0, "prefill_tokens": 0, "step_ms": 7.153862155973911, "step_ms_mean": 7.263599528278422, "steps": 127}
+{"exp": "decode", "n": 2, "context": 4096, "kv_tokens": 8320.0, "prefill_tokens": 0, "step_ms": 8.224807912483811, "step_ms_mean": 8.25404413857512, "steps": 252}
+{"exp": "decode", "n": 4, "context": 4096, "kv_tokens": 16640.0, "prefill_tokens": 0, "step_ms": 8.713590912520885, "step_ms_mean": 8.755510053616243, "steps": 494}
+{"exp": "decode", "n": 8, "context": 4096, "kv_tokens": 33280.0, "prefill_tokens": 0, "step_ms": 10.854009538888931, "step_ms_mean": 10.804491745039206, "steps": 970}
+{"exp": "decode", "n": 16, "context": 4096, "kv_tokens": 66560.0, "prefill_tokens": 0, "step_ms": 12.449642643332481, "step_ms_mean": 12.442534898031054, "steps": 1874}
+{"exp": "decode", "n": 32, "context": 4096, "kv_tokens": 133120.0, "prefill_tokens": 0, "step_ms": 14.996754005551338, "step_ms_mean": 14.993239288087562, "steps": 3490}
+{"exp": "decode", "n": 1, "context": 16384, "kv_tokens": 16448.0, "prefill_tokens": 0, "step_ms": 10.147999040782452, "step_ms_mean": 10.073549763160193, "steps": 127}
+{"exp": "decode", "n": 2, "context": 16384, "kv_tokens": 32896.0, "prefill_tokens": 0, "step_ms": 10.762023506686091, "step_ms_mean": 10.664099314424202, "steps": 246}
+{"exp": "decode", "n": 4, "context": 16384, "kv_tokens": 65792.0, "prefill_tokens": 0, "step_ms": 12.059731874614954, "step_ms_mean": 12.047636102617794, "steps": 474}
+{"exp": "decode", "n": 8, "context": 16384, "kv_tokens": 131584.0, "prefill_tokens": 0, "step_ms": 14.669857919216156, "step_ms_mean": 14.666288203608389, "steps": 882}
+{"exp": "decode", "n": 16, "context": 16384, "kv_tokens": 263168.0, "prefill_tokens": 0, "step_ms": 20.09890112094581, "step_ms_mean": 20.10216739629785, "steps": 1506}
+{"exp": "decode", "n": 1, "context": 30000, "kv_tokens": 30064.0, "prefill_tokens": 0, "step_ms": 10.635883081704378, "step_ms_mean": 10.507487211611092, "steps": 127}
+{"exp": "decode", "n": 2, "context": 30000, "kv_tokens": 60128.0, "prefill_tokens": 0, "step_ms": 11.885768035426736, "step_ms_mean": 11.803115557757069, "steps": 244}
+{"exp": "decode", "n": 4, "context": 30000, "kv_tokens": 120256.0, "prefill_tokens": 0, "step_ms": 14.14388744160533, "step_ms_mean": 14.095070229957132, "steps": 458}
+{"exp": "decode", "n": 8, "context": 30000, "kv_tokens": 240512.0, "prefill_tokens": 0, "step_ms": 18.836854258552194, "step_ms_mean": 18.814920353930752, "steps": 794}
+{"exp": "prefill", "n": 0, "context": 0, "prompt": 1024, "ttft_ms": 88.67350406944752}
+{"exp": "prefill", "n": 0, "context": 0, "prompt": 1024, "ttft_ms": 91.95290599018335}
+{"exp": "prefill", "n": 0, "context": 0, "prompt": 4096, "ttft_ms": 373.571886215359}
+{"exp": "prefill", "n": 0, "context": 0, "prompt": 4096, "ttft_ms": 381.35774014517665}
+{"exp": "prefill", "n": 0, "context": 0, "prompt": 8192, "ttft_ms": 823.244467843324}
+{"exp": "prefill", "n": 0, "context": 0, "prompt": 8192, "ttft_ms": 813.280422706157}
+{"exp": "prefill", "n": 0, "context": 0, "prompt": 16384, "ttft_ms": 1809.2638361267745}
+{"exp": "prefill", "n": 0, "context": 0, "prompt": 16384, "ttft_ms": 1769.4790628738701}
+{"exp": "prefill", "n": 0, "context": 0, "prompt": 30000, "ttft_ms": 3804.829212836921}
+{"exp": "prefill", "n": 0, "context": 0, "prompt": 30000, "ttft_ms": 3761.8535249494016}
+{"exp": "mixed", "n": 1, "context": 2048, "prompt": 1024, "ttft_ms": 107.84772271290421, "step_ms_during": 51.49089451879263, "step_ms_mean_during": 51.49089451879263, "steps_during": 2, "step_ms_before": 9.561556624248624}
+{"exp": "mixed", "n": 1, "context": 2048, "prompt": 4096, "ttft_ms": 389.9160400032997, "step_ms_during": 10.151030030101538, "step_ms_mean_during": 128.97364236414433, "steps_during": 3, "step_ms_before": 9.560258127748966}
+{"exp": "mixed", "n": 1, "context": 2048, "prompt": 8192, "ttft_ms": 1021.1810129694641, "step_ms_during": 17.27616786956787, "step_ms_mean_during": 338.60796922817826, "steps_during": 3, "step_ms_before": 9.577323449775577}
+{"exp": "mixed", "n": 1, "context": 2048, "prompt": 16384, "ttft_ms": 2362.9405167885125, "step_ms_during": 22.91132602840662, "step_ms_mean_during": 472.5416603498161, "steps_during": 5, "step_ms_before": 9.62842395529151}
+{"exp": "mixed", "n": 1, "context": 2048, "prompt": 30000, "ttft_ms": 4877.66268895939, "step_ms_during": 1048.0422242544591, "step_ms_mean_during": 812.222563351194, "steps_during": 6, "step_ms_before": 9.666829369962215}
+{"exp": "mixed", "n": 4, "context": 2048, "prompt": 1024, "ttft_ms": 118.87383181601763, "step_ms_during": 10.102018946781754, "step_ms_mean_during": 39.37657348190745, "steps_during": 12, "step_ms_before": 9.910956025123596}
+{"exp": "mixed", "n": 4, "context": 2048, "prompt": 4096, "ttft_ms": 500.69380132481456, "step_ms_during": 246.2407338898629, "step_ms_mean_during": 246.2422805838287, "steps_during": 8, "step_ms_before": 9.947548154741526}
+{"exp": "mixed", "n": 4, "context": 2048, "prompt": 8192, "ttft_ms": 1119.8037932626903, "step_ms_during": 15.431760577484965, "step_ms_mean_during": 370.0072390104954, "steps_during": 12, "step_ms_before": 9.926691185683012}
+{"exp": "mixed", "n": 4, "context": 2048, "prompt": 16384, "ttft_ms": 2462.616214994341, "step_ms_during": 554.5954126864672, "step_ms_mean_during": 613.6201428016648, "steps_during": 16, "step_ms_before": 9.945997036993504}
+{"exp": "mixed", "n": 4, "context": 2048, "prompt": 30000, "ttft_ms": 5032.7738230116665, "step_ms_during": 1093.5686486773193, "step_ms_mean_during": 838.069342309609, "steps_during": 24, "step_ms_before": 9.94369899854064}
+{"exp": "mixed", "n": 8, "context": 2048, "prompt": 1024, "ttft_ms": 133.12872825190425, "step_ms_during": 9.887028231767104, "step_ms_mean_during": 34.32061277092008, "steps_during": 24, "step_ms_before": 9.93370631425655}
+{"exp": "mixed", "n": 8, "context": 2048, "prompt": 4096, "ttft_ms": 452.2049957886338, "step_ms_during": 221.4489495381713, "step_ms_mean_during": 221.46352790878154, "steps_during": 16, "step_ms_before": 10.271023958921432}
+{"exp": "mixed", "n": 8, "context": 2048, "prompt": 8192, "ttft_ms": 1120.8021836355329, "step_ms_during": 15.23898378945887, "step_ms_mean_during": 279.2690883943578, "steps_during": 32, "step_ms_before": 10.277349036186934}
+{"exp": "mixed", "n": 8, "context": 2048, "prompt": 16384, "ttft_ms": 2434.122761245817, "step_ms_during": 24.96680966578424, "step_ms_mean_during": 485.9499432728626, "steps_during": 40, "step_ms_before": 10.284239891916513}
+{"exp": "mixed", "n": 8, "context": 2048, "prompt": 30000, "ttft_ms": 4893.70618481189, "step_ms_during": 1045.1736061368138, "step_ms_mean_during": 814.8190846453266, "steps_during": 48, "step_ms_before": 10.271103121340275}
+mixed n=16 P=1024: decoders not all decoding through the prefill; skipped
+mixed n=16 P=4096: decoders not all decoding through the prefill; skipped
+mixed n=16 P=8192: decoders not all decoding through the prefill; skipped
+mixed n=16 P=16384: decoders not all decoding through the prefill; skipped
+mixed n=16 P=30000: decoders not all decoding through the prefill; skipped
+results: results/traces/stepprof-7408425
+---------------------------------------
+Begin Slurm Epilog: Nov-29-2026 13:06:55
+Job ID:        7408425
+User ID:       aghosh367
+Account:       coc
+Job name:      paa-stepprof
+Resources:     cpu=8,gres/gpu:h200=1,mem=32G,node=1
+Rsrc Used:     cput=02:37:28,vmem=0,walltime=00:19:41,mem=11405492K,energy_used=0
+Partition:     ice-gpu
+QOS:           coc-ice
+Nodes:         atl1-1-03-018-2-0
+---------------------------------------
