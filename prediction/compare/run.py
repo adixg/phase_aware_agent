@@ -183,7 +183,8 @@ def validate(name: str) -> None:
         scores[other] = score(task, m, val)
         print(f"  {other:22} {P.PRIMARY[task]} {primary(task, val, scores[other]):.4f}   ({time.time() - t0:.0f} s)", flush=True)
     result = {"model": name, "task": task, "role": c.get("role", "challenger"), "settings": settings,
-              "validated_on": [P.VALIDATION_DAYS[0], P.VALIDATION_DAYS[-1]], "commit": P.head(), "summary": summary(task, val, scores[name])}
+              "validated_on": [P.VALIDATION_DAYS[0], P.VALIDATION_DAYS[-1]], "commit": P.head(), "summary": summary(task, val, scores[name]),
+              "scored_alongside": {o: primary(task, val, s) for o, s in scores.items() if o != name}}
     for label, other in (("vs_baseline", BASELINE[task]), ("vs_reference", REFERENCE[task])):
         if other != name:
             result[label] = {"against": other, **compare(task, val, scores[name], scores[other])}

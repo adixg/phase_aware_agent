@@ -530,6 +530,32 @@ def combined_attribution():
                                          "intervals over sessions; shares are of the summed actual seconds at each step.")
 
 
+def duration_crps():
+    """15: tool duration on the comparison's validation week: the trees, predictor 2 and the category table (as 02 for the
+    next tool). Drawn from the saved result (the runner keeps per-row scores for the challenger only)."""
+    d = json.load(open("prediction/compare/results/tool_duration/gbt_duration.json"))
+    ref, base = d["vs_reference"], d["vs_baseline"]
+    rows = [("Gradient-boosted trees", d["summary"]["crps"], TREES,
+             f"{pct(ref['reduction'])} vs predictor 2 ({pct(ref['ci'][0])} to {pct(ref['ci'][1])})"),
+            ("Predictor 2 (table)", d["scored_alongside"][ref["against"]], TABLE, "reference"),
+            ("Baseline (tool category)", d["scored_alongside"][base["against"]], BASE,
+             f"trees {pct(base['reduction'])} vs this ({pct(base['ci'][0])} to {pct(base['ci'][1])})")]
+    table("15_duration_crps", ["model", "crps_s", "trees_vs_predictor2", "ci_low", "ci_high", "trees_vs_category", "ci_low", "ci_high"],
+          [(n, round(c, 4), round(ref["reduction"], 5), round(ref["ci"][0], 5), round(ref["ci"][1], 5),
+            round(base["reduction"], 5), round(base["ci"][0], 5), round(base["ci"][1], 5)) for n, c, _, _ in rows])
+    fig, ax = plt.subplots(figsize=(9, 3.2))
+    for i, (_, c, colour, note) in enumerate(rows[::-1]):
+        ax.barh(i, c, height=0.6, color=colour)
+        ax.text(c + 0.06, i, f"{c:.2f} s   {note}", va="center", fontsize=10, color=INK)
+    ax.set_yticks(range(len(rows)), [r[0] for r in rows[::-1]])
+    ax.set_xlim(10, 16.5)
+    ax.set_xlabel("CRPS of the round-time forecast, seconds (lower is better)")
+    ax.set_title(f"Tool duration: gradient-boosted trees beat the table predictor by {100 * ref['reduction']:.1f}%")
+    ax.grid(axis="y", visible=False)
+    save(fig, "15_duration_crps", f"{WEEK_COMP}; {d['summary']['rows']:,} tool rounds; mean over steps 1, 2, 5, 10, 20; "
+                                  "95% bootstrap intervals over sessions. Axis starts at 10 s.")
+
+
 def duration_trees():
     """14: the tool-duration trees: what they rely on (shuffle importance) and where they beat predictor 2 (by tool)."""
     folder = os.path.join(os.path.dirname(COMP), "tool_duration")
@@ -600,6 +626,7 @@ def main():
     combined_by_step()
     combined_attribution()
     duration_trees()
+    duration_crps()
 
 
 if __name__ == "__main__":
