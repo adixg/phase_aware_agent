@@ -83,6 +83,8 @@ turn rows `rem_*`, `cur_*` and `fut_*` (listed in `tasks.LABEL_FIELDS`).
 | `softmax_next_tool` | next_tool | challenger: multinomial logistic regression, 6 settings |
 | `gbt_next_tool` | next_tool | challenger: gradient-boosted trees, 6 settings |
 | `gbt_duration` | tool_duration | challenger: gradient-boosted trees over 33 time bins (a full distribution), 6 settings |
+| `lognormal_duration` | tool_duration | challenger: ridge regression of log time, constant or modelled spread (a log-normal), 8 settings |
+| `softmax_duration` | tool_duration | challenger: multinomial logistic regression over the trees' 33 time bins, 6 settings |
 | `category_table` | tool_duration | baseline: tool category |
 | `table_duration` | tool_duration | reference: predictor 2, category, same tool's last time, previous round's time |
 | `turn_index_table` | time_left | baseline: turn index |

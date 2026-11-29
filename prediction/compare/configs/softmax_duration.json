@@ -1,0 +1,14 @@
+{
+ "task": "tool_duration",
+ "kind": "softmax_duration",
+ "role": "challenger",
+ "grid": [
+  {"C": 0.1, "features": "main", "max_iter": 1000},
+  {"C": 1.0, "features": "main", "max_iter": 1000},
+  {"C": 10.0, "features": "main", "max_iter": 1000},
+  {"C": 0.1, "features": "pairs", "max_iter": 1000},
+  {"C": 1.0, "features": "pairs", "max_iter": 1000},
+  {"C": 10.0, "features": "pairs", "max_iter": 1000}
+ ],
+ "notes": "Linear challenger: multinomial logistic regression over the same 33 time bins as gbt_duration, each bin's shape from the fit rows' own times, so it differs from the trees only in the model (prediction/compare/models/duration_models.py). Inputs as lognormal_duration. Inverse L2 strength C in {0.1, 1, 10} x inputs main or pairs. Written after a timing and plumbing check on fit days only (fit to Jul 31, scored Aug 1-8, before any tuning-week score): C = 1, main reached the 200-iteration limit in 39 s with CRPS 10.05, against predictor 2 at 10.31 and the category table at 11.15 on the same rows; hence max_iter 1000 here. Tuning week Aug 16-22; Aug 23 - Sep 1 has not been read for this model."
+}

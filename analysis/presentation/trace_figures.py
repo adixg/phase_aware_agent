@@ -224,6 +224,34 @@ def requests_over_time(tr: Trace) -> None:
                                        "distinct users per day underneath.")
 
 
+def requests_per_hour(tr: Trace) -> None:
+    """Requests per hour over the whole trace: figure 01 at hourly resolution, one series."""
+    t0 = int(dt.datetime.combine(date(tr.days[0]), dt.time(), dt.timezone.utc).timestamp() * 1000)
+    t1 = int(dt.datetime.combine(date(tr.days[-1]) + dt.timedelta(days=1), dt.time(), dt.timezone.utc).timestamp() * 1000)
+    bins = np.arange(t0, t1 + 1, 3_600_000)
+    counts = np.histogram(tr.starts, bins)[0]
+    x = [dt.datetime.fromtimestamp(b / 1000, dt.timezone.utc) for b in bins[:-1]]
+    fig, ax = plt.subplots(figsize=(12, 4.8))
+    ax.fill_between(x, counts, step="post", color=SERIES[0], alpha=0.25, lw=0)
+    ax.step(x, counts, where="post", color=SERIES[0], lw=0.7)
+    ax.set_ylabel("requests per hour")
+    ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: fmt_int(v)))
+    ax.set_title("LLM requests per hour")
+    ax.margins(x=0)
+    ax.set_ylim(bottom=0)
+    for lo, hi in (("2026-08-09", "2026-08-16"), ("2026-08-16", "2026-08-23")):
+        ax.axvspan(date(lo), date(hi), color=GRID, alpha=0.45, lw=0, zorder=0)
+    ax.text(date("2026-08-12"), ax.get_ylim()[1] * 0.97, "tune", ha="center", va="top", fontsize=9, color=MUTED)
+    ax.text(date("2026-08-19"), ax.get_ylim()[1] * 0.97, "valid.", ha="center", va="top", fontsize=9, color=MUTED)
+    peak = int(np.argmax(counts))
+    active = counts[counts > 0]
+    footer(fig, f"May 17 - Sep 1 (Sep 2-5 held out, not shown), UTC hours, subagent requests included. Busiest hour "
+                f"{x[peak]:%b %d %H:00}: {counts[peak]:,} requests; median {np.median(active):,.0f} over hours with any request,\n"
+                f"{100 * (counts == 0).mean():.0f}% of hours empty (mostly early on). Shaded: the predictors' tuning and validation weeks.")
+    table("11_requests_per_hour", ["hour_start_utc", "requests"], [[h.isoformat(), int(c)] for h, c in zip(x, counts)])
+    save(fig, "11_requests_per_hour", "Requests per hour over the whole trace (figure 01 at hourly resolution, all harnesses together).")
+
+
 def hour_weekday(tr: Trace) -> None:
     t = tr.starts // 1000
     hours = (t // 3600) % 24
@@ -386,6 +414,47 @@ def round_times(tr: Trace) -> None:
           [[c, len(tr.round_by_cat[c]), *np.round(q[c], 3)] for c in cats])
     save(fig, "06_round_times", "Tool round time per tool category (median, p10-p90, p99, log scale) and the "
                                 "distribution of all round times (share longer than x, log-log).")
+
+
+def round_time_by_tool(tr: Trace) -> None:
+    """The full distribution of round time for each tool category: small multiples on one log axis."""
+    cats = sorted((c for c in tr.round_by_cat if len(tr.round_by_cat[c]) >= 200), key=lambda c: np.median(tr.round_by_cat[c]))
+    lo, hi = 0.1, 3600.0
+    bins = log_bins(lo, hi, 41)
+    cols = 4
+    rows = -(-len(cats) // cols)
+    fig, axes = plt.subplots(rows, cols, figsize=(14, 2.3 * rows + 0.6), sharex=True, sharey=True,
+                             gridspec_kw={"hspace": 0.55, "wspace": 0.12})
+    axes = np.atleast_2d(axes)
+    out = []
+    for i, ax in enumerate(axes.flat):
+        if i >= len(cats):
+            ax.set_visible(False)
+            continue
+        c = cats[i]
+        v = np.clip(np.array(tr.round_by_cat[c]), lo, hi * 0.999)  # beyond the axis: counted in the end bins
+        share = 100 * np.histogram(v, bins)[0] / len(v)
+        ax.stairs(share, bins, fill=True, color=SERIES[0], alpha=0.35)
+        ax.stairs(share, bins, color=SERIES[0], lw=1.1)
+        med = float(np.median(tr.round_by_cat[c]))
+        ax.axvline(med, color=INK, lw=1.1, ls=(0, (3, 2)))
+        ax.set_xscale("log")
+        ax.set_title(c, fontsize=11.5)
+        ax.text(0.98, 0.93, f"median {med:.1f} s\nn = {len(v):,}", transform=ax.transAxes, ha="right", va="top",
+                fontsize=8.5, color=INK2)
+        ax.set_xticks([0.1, 1, 10, 60, 600, 3600], ["0.1", "1", "10", "1m", "10m", "1h"])
+        out.append([c, len(v), *np.round(share, 3)])
+    for ax in axes[:, 0]:
+        ax.set_ylabel("% of rounds")
+    for ax in axes[-1]:
+        ax.set_xlabel("round time (log)")
+    fig.suptitle("Tool round time distribution, per tool (ordered by median)", x=0.125, ha="left", fontweight="bold", fontsize=13)
+    footer(fig, "Each panel: the share of that tool's rounds in each time bin, same axes everywhere; dashed line the median. A round is "
+                "labelled by its first tool,\nand all tools of a round share one time in this trace (6% of rounds call several). "
+                "Times under 0.1 s or over 1 h are counted in the end bins.", y=0.0)
+    table("12_round_time_by_tool", ["category", "rounds", *[f"bin_{b:.3g}s" for b in bins[:-1]]], out)
+    save(fig, "12_round_time_by_tool", "Distribution of round time for each tool category (small multiples, shared log axis, "
+                                       "share of the tool's rounds per bin, median marked).")
 
 
 def session_shape(tr: Trace) -> None:
@@ -558,7 +627,7 @@ def main():
     tr = load()
     print(f"  {len(tr.days)} days, {len(tr.sess):,} sessions, {len(tr.starts):,} requests", flush=True)
     for f in (requests_over_time, hour_weekday, one_week, tool_mix, tool_by_harness, round_times, session_shape,
-              tokens, time_split, mix):
+              tokens, time_split, mix, requests_per_hour, round_time_by_tool):
         f(tr)
     readme(tr)
     print(f"wrote {OUT}")

@@ -1,0 +1,16 @@
+{
+ "task": "tool_duration",
+ "kind": "lognormal_duration",
+ "role": "challenger",
+ "grid": [
+  {"alpha": 1.0, "hetero": false, "features": "main"},
+  {"alpha": 1.0, "hetero": false, "features": "pairs"},
+  {"alpha": 1.0, "hetero": true, "features": "main"},
+  {"alpha": 1.0, "hetero": true, "features": "pairs"},
+  {"alpha": 100.0, "hetero": false, "features": "main"},
+  {"alpha": 100.0, "hetero": false, "features": "pairs"},
+  {"alpha": 100.0, "hetero": true, "features": "main"},
+  {"alpha": 100.0, "hetero": true, "features": "pairs"}
+ ],
+ "notes": "Parametric challenger: ridge regression of log round time on gbt_duration's inputs (one-hot categories, log1p numbers with missing flags; prediction/compare/models/duration_models.py), forecast = that log-normal cut at the 3,600 s cap, given as 200 percentiles. Ridge strength alpha in {1, 100} x spread constant or modelled by a second ridge on the log squared residual (hetero) x inputs main or pairs (adds tool-specific slopes on the same tool's last time and the previous round's time, and tool x harness). Written after a timing and plumbing check on fit days only (fit to Jul 31, scored Aug 1-8, before any tuning-week score): 4-8 s per fit; CRPS 10.28 (constant spread, main), 10.90 (hetero, main), 10.47 (hetero, pairs), against predictor 2 at 10.31 and the category table at 11.15 on the same rows. Tuning week Aug 16-22; Aug 23 - Sep 1 has not been read for this model."
+}
