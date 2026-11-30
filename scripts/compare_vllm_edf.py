@@ -23,6 +23,8 @@ def score(run: Path, scale: float = 4.0) -> dict:
     rows = [json.loads(l) for l in open(run / "requests.jsonl")]
     work = json.load(open(man["workload"]))
     speed = man.get("speedup", 1.0)
+    if man.get("limit_sessions"):                       # a smoke test replays only the first N sessions
+        work["sessions"] = work["sessions"][:man["limit_sessions"]]
     sessions = {s["sid"]: s for s in work["sessions"]}
     deadlines = man.get("deadlines_s")
     if deadlines is None:                                # an older run: the same rule, computed here
