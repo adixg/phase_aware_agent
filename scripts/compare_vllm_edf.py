@@ -3,6 +3,7 @@
     python scripts/compare_vllm_edf.py results/traces/pressure-<id>_recompute_pool125000_fcfs \\
                                        results/traces/pressure-<id>_recompute_pool125000_edf
 
+The "predicted" column is the validated simulator's prediction for the same run (scripts/predict_vllm_policies.py).
 A session's time runs from its arrival to its last response; it is on time if that is before its deadline (arrival +
 scale x time alone, logged by the run). Runs from before deadlines were logged are scored with the same rule.
 """
@@ -37,7 +38,9 @@ def score(run: Path, scale: float = 4.0) -> dict:
     done = [sid for sid in end if n[sid] == len(sessions[sid]["requests"]) and sid not in bad]
     times = {sid: end[sid] - sessions[sid]["arrival_s"] / speed for sid in done}
     on_time = sum(end[sid] <= deadlines[sid] for sid in done)
-    return {"run": run.name, "policy": man.get("policy") or "fcfs (vLLM default)", "sessions": len(sessions),
+    pred = Path(man["workload"][:-len(".json")] + ".sim_prediction.json")
+    predicted = json.load(open(pred))["on_time_pct"].get(man.get("policy") or "fcfs") if pred.exists() else None
+    return {"run": run.name, "policy": man.get("policy") or "fcfs", "predicted": predicted, "sessions": len(sessions),
             "finished": len(done), "errors": len(bad), "on_time_pct": 100 * on_time / len(sessions),
             "mean_s": st.mean(times.values()) if times else float("nan"),
             "p95_s": sorted(times.values())[int(0.95 * (len(times) - 1))] if times else float("nan"),
@@ -48,11 +51,12 @@ def main():
     runs = [Path(a) for a in sys.argv[1:]]
     if not runs:
         sys.exit(__doc__)
-    print(f"{'run':52s} {'policy':20s} {'on time':>8s} {'finished':>9s} {'mean s':>8s} {'p95 s':>8s}")
+    print(f"{'run':52s} {'policy':13s} {'on time':>8s} {'predicted':>10s} {'finished':>9s} {'mean s':>8s} {'p95 s':>8s}")
     for r in runs:
         x = score(r)
         flag = "" if x["complete"] else "  (cut short)"
-        print(f"{x['run']:52s} {x['policy']:20s} {x['on_time_pct']:7.1f}% {x['finished']:4d}/{x['sessions']:<4d} "
+        pr = "" if x["predicted"] is None else f"{x['predicted']:.1f}%"
+        print(f"{x['run']:52s} {x['policy']:13s} {x['on_time_pct']:7.1f}% {pr:>10s} {x['finished']:4d}/{x['sessions']:<4d} "
               f"{x['mean_s']:8.0f} {x['p95_s']:8.0f}{flag}")
 
 

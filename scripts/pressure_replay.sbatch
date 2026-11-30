@@ -4,7 +4,7 @@
 # the closed-loop replay. One server per job, so run one job per KV mode.
 #
 #   sbatch scripts/pressure_replay.sbatch                         # recompute: vLLM alone, 125k-token pool
-#   MODE=native sbatch scripts/pressure_replay.sbatch             # + vLLM's built-in CPU tier (CPU_GB, default 22)
+#   MODE=native sbatch --mem=64G scripts/pressure_replay.sbatch   # + vLLM's built-in CPU tier (CPU_GB, default 22)
 #   MODE=native CPU_GB=7 sbatch scripts/pressure_replay.sbatch    # a CPU tier the size of the GPU pool
 #   MODE=lmcache sbatch scripts/pressure_replay.sbatch            # LMCache instead (needs a matching lmcache)
 #   POOL_TOKENS=400000 sbatch scripts/pressure_replay.sbatch      # roomy pool: the no-pressure reference
@@ -16,6 +16,7 @@
 #   POLICY=edf sbatch scripts/pressure_replay.sbatch              # EDF in vLLM: --scheduling-policy priority, each
 #                                                                 # request's priority = its session's deadline
 #   POLICY=fcfs sbatch ...; POLICY=edf sbatch ...                 # the pair to compare (scripts/compare_vllm_edf.py)
+#   scripts/submit_vllm_policies.sh                               # all nine policies of the results slides
 #   DEADLINE_SCALE=4                                              # deadline = arrival + scale x time alone (default 4)
 #
 # Every run logs each session's deadline (the replay simulator's rule: time alone on a typically busy L40S), so
@@ -32,9 +33,9 @@
 #SBATCH --partition=ice-gpu
 #SBATCH --gres=gpu:1
 #SBATCH -C "L40S"                  # one GPU type: the timings are compared with the simulator
-#SBATCH --cpus-per-task=8
-#SBATCH --mem=64G                  # room for the LMCache CPU tier
-#SBATCH --time=04:00:00            # ~10 min startup + calibration; replay ~15 min roomy, far longer if thrashing
+#SBATCH --cpus-per-task=6
+#SBATCH --mem=24G                  # recompute used 11.6 GB; for MODE=native/lmcache ask more: sbatch --mem=64G ...
+#SBATCH --time=01:30:00            # recompute FCFS took 66 min (startup + calibration + replay); EDF should be faster
 #SBATCH --signal=B:TERM@300        # 5 min before the limit: stop and save what has been replayed
 #SBATCH --output=logs/%x-%j.out
 
@@ -45,7 +46,8 @@ MODE="${MODE:-recompute}"                     # recompute | native | lmcache
 POOL_TOKENS="${POOL_TOKENS:-125000}"
 CPU_GB="${CPU_GB:-22}"
 MAX_NUM_SEQS="${MAX_NUM_SEQS:-8}"             # requests vLLM runs at once (the simulator's slots)
-POLICY="${POLICY:-fcfs}"                      # fcfs (vLLM default) | edf (priority = session deadline)
+POLICY="${POLICY:-fcfs}"                      # fcfs (vLLM default) | edf | srpt | lst | las | continuum | cachewise
+                                              # | myedf | myedf_oracle (see scripts/vllm_priorities.py)
 DEADLINE_SCALE="${DEADLINE_SCALE:-4}"
 WORKLOAD="${WORKLOAD:-workloads/pressure_2026-08-16.json}"
 BLOCKS=$(( (POOL_TOKENS + 15) / 16 ))         # vLLM's KV block is 16 tokens
@@ -70,9 +72,9 @@ echo "vllm $(python -c 'import vllm; print(vllm.__version__)')"
 read -ra EXTRA_VLLM_ARGS <<< "${VLLM_ARGS:-}"
 KV_ARGS=()
 SCHED_ARGS=()
-case "$POLICY" in
+case "$POLICY" in      # all but fcfs send per-request priorities (workloads/*.priorities.json, scripts/vllm_priorities.py)
     fcfs) ;;
-    edf) SCHED_ARGS=(--scheduling-policy priority) ;;
+    edf|srpt|lst|las|continuum|cachewise|myedf|myedf_oracle) SCHED_ARGS=(--scheduling-policy priority) ;;
     *) echo "unknown POLICY $POLICY"; exit 1 ;;
 esac
 case "$MODE" in

@@ -15,6 +15,8 @@ by the hardware). The KV pool is set with --num-gpu-blocks-override to the match
     python scripts/pressure_replay.py calibrate --base-url http://localhost:PORT/v1 --pool-tokens 125000 --out DIR
     python scripts/pressure_replay.py replay --base-url http://localhost:PORT/v1 --workload FILE --out DIR
     python scripts/pressure_replay.py replay ... --policy edf   # EDF in vLLM: priority = session deadline
+    # other policies (srpt, lst, las, continuum, cachewise, myedf, myedf_oracle): priorities from
+    # scripts/vllm_priorities.py, in WORKLOAD.priorities.json
 """
 
 from __future__ import annotations
@@ -203,6 +205,23 @@ def replay(args) -> None:
     # in replay seconds from the start; EDF sends the deadline (ms) as the request priority
     deadline = {s["sid"]: s["arrival_s"] / args.speedup + args.deadline_scale * session_alone_s(s) / args.speedup
                 for s in work["sessions"]}
+    pri = giveup = None
+    if args.policy != "fcfs":                            # per-request priorities from scripts/vllm_priorities.py
+        ppath = args.priorities or str(args.workload)[:-len(".json")] + ".priorities.json"
+        pf = json.load(open(ppath))
+        if pf["meta"]["deadline_scale"] != args.deadline_scale:
+            sys.exit(f"{ppath} was made for deadline scale {pf['meta']['deadline_scale']}, not {args.deadline_scale}")
+        pri = pf["priority"][args.policy]
+        giveup = pf["giveup_remaining_s"].get(args.policy)
+
+    def priority_of(sid, i, now_s):
+        """The request's priority; give-up policies move a turn the forecast cannot finish to the back."""
+        if pri is None:
+            return None
+        p = pri[sid][i]
+        if giveup is not None and now_s * args.speedup + giveup[sid][i] > deadline[sid] * args.speedup:
+            p += 10 ** 9
+        return p
     manifest = {"model": model, "workload": str(args.workload), "workload_meta": work["meta"], "speedup": args.speedup,
                 "policy": args.policy, "deadline_scale": args.deadline_scale, "deadlines_s": deadline,
                 "limit_sessions": args.limit_sessions,
@@ -227,8 +246,8 @@ def replay(args) -> None:
         for i, (r, p) in enumerate(zip(s["requests"], prompts)):
             ready = time.perf_counter() - t0
             try:
-                res = complete(args.base_url, model, p, r["completion"],
-                               priority=int(1000 * deadline[s["sid"]]) if args.policy == "edf" else None)
+                prio = priority_of(s["sid"], i, ready)
+                res = complete(args.base_url, model, p, r["completion"], priority=prio)
                 err = None
             except Exception as e:
                 res, err = {}, repr(e)
@@ -236,6 +255,7 @@ def replay(args) -> None:
             with lock:
                 log.write(json.dumps({"sid": s["sid"], "i": i, "ready_s": ready, "end_s": done, "error": err,
                                       "arrival_s": s["arrival_s"] / args.speedup, "deadline_s": deadline[s["sid"]],
+                                      "priority": prio,
                                       "prompt": r["prompt"], "lcp": r["lcp"], "completion": r["completion"],
                                       "gap_after_s": r["gap_after_s"], **res}) + "\n")
                 log.flush()
@@ -286,8 +306,11 @@ def main() -> None:
     r.add_argument("--workload", required=True)
     r.add_argument("--speedup", type=float, default=1.0, help="divide arrivals and gaps by this")
     r.add_argument("--limit-sessions", type=int, default=0, help="replay only the first N sessions (smoke tests)")
-    r.add_argument("--policy", choices=["fcfs", "edf"], default="fcfs",
-                   help="edf: each request's priority is its session's deadline (server: --scheduling-policy priority)")
+    r.add_argument("--policy", default="fcfs",
+                   choices=["fcfs", "edf", "srpt", "lst", "las", "continuum", "cachewise", "myedf", "myedf_oracle"],
+                   help="all but fcfs send a per-request priority (server: --scheduling-policy priority); see "
+                        "scripts/vllm_priorities.py")
+    r.add_argument("--priorities", default=None, help="default: WORKLOAD with .priorities.json")
     r.add_argument("--deadline-scale", type=float, default=4.0, help="deadline = arrival + this x time alone")
     r.add_argument("--out", required=True)
     args = ap.parse_args()

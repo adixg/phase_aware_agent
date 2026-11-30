@@ -1,0 +1,14 @@
+{
+ "setting": "recompute, 125K pool, 8 requests, deadline 4x, L40S step engine",
+ "on_time_pct": {
+  "fcfs": 5.208333333333333,
+  "edf": 100.0,
+  "srpt": 81.25,
+  "lst": 95.83333333333333,
+  "las": 26.041666666666668,
+  "continuum": 82.29166666666667,
+  "cachewise": 85.41666666666667,
+  "myedf": 100.0,
+  "myedf_oracle": 100.0
+ }
+}
