@@ -13,6 +13,15 @@
 #   VENV=$HOME/scratch/venvs/paa-lmcache MODE=lmcache sbatch ...   # or a venv layered on the conda env
 #                                                          # (python -m venv --system-site-packages)
 #   sbatch --time=00:20:00 scripts/pressure_replay.sbatch --limit-sessions 4   # smoke test (args go to replay)
+#   POLICY=edf sbatch scripts/pressure_replay.sbatch              # EDF in vLLM: --scheduling-policy priority, each
+#                                                                 # request's priority = its session's deadline
+#   POLICY=fcfs sbatch ...; POLICY=edf sbatch ...                 # the pair to compare (scripts/compare_vllm_edf.py)
+#   DEADLINE_SCALE=4                                              # deadline = arrival + scale x time alone (default 4)
+#
+# Every run logs each session's deadline (the replay simulator's rule: time alone on a typically busy L40S), so
+# FCFS and EDF runs are scored the same way. The validated simulator predicts, for this workload with MODE=recompute:
+# FCFS ~5% of sessions on time at 4x, EDF ~100% (real vLLM EDF can also preempt running requests; the simulator's
+# does not).
 #
 # The 125k-token pool is the scaled-down equivalent (workload tokens / 16) of the simulator's 2M-token
 # pool; CPU_GB 22 is ~3.2x the pool's 7 GB (Qwen2.5-7B: 56 KB per token), the DGX H100 ratio.
@@ -36,10 +45,12 @@ MODE="${MODE:-recompute}"                     # recompute | native | lmcache
 POOL_TOKENS="${POOL_TOKENS:-125000}"
 CPU_GB="${CPU_GB:-22}"
 MAX_NUM_SEQS="${MAX_NUM_SEQS:-8}"             # requests vLLM runs at once (the simulator's slots)
+POLICY="${POLICY:-fcfs}"                      # fcfs (vLLM default) | edf (priority = session deadline)
+DEADLINE_SCALE="${DEADLINE_SCALE:-4}"
 WORKLOAD="${WORKLOAD:-workloads/pressure_2026-08-16.json}"
 BLOCKS=$(( (POOL_TOKENS + 15) / 16 ))         # vLLM's KV block is 16 tokens
 OUT="${TMPDIR:-/tmp}/paa-pressure-${SLURM_JOB_ID}"
-NAME="pressure-${SLURM_JOB_ID}_${MODE}_pool${POOL_TOKENS}"
+NAME="pressure-${SLURM_JOB_ID}_${MODE}_pool${POOL_TOKENS}_${POLICY}"
 mkdir -p "$OUT" logs results/traces
 
 command -v conda >/dev/null || module load anaconda3
@@ -53,11 +64,17 @@ export HF_HOME="${HF_HOME:-$HOME/scratch/hf_cache}" HF_HUB_OFFLINE=1
 DEFAULT_MODEL=$(ls -d "$HF_HOME"/hub/models--Qwen--Qwen2.5-7B-Instruct/snapshots/*/ 2>/dev/null | head -1 || true)
 MODEL="${MODEL:-$DEFAULT_MODEL}"
 [[ -n "$MODEL" ]] || { echo "no MODEL given and no Qwen2.5-7B-Instruct snapshot in $HF_HOME/hub"; exit 1; }
-echo "node $(hostname)  gpu $(nvidia-smi --query-gpu=name --format=csv,noheader | head -1)  mode $MODE  pool $POOL_TOKENS tokens ($BLOCKS blocks)"
+echo "node $(hostname)  gpu $(nvidia-smi --query-gpu=name --format=csv,noheader | head -1)  mode $MODE  pool $POOL_TOKENS tokens ($BLOCKS blocks)  policy $POLICY (deadline ${DEADLINE_SCALE}x)"
 echo "vllm $(python -c 'import vllm; print(vllm.__version__)')"
 
 read -ra EXTRA_VLLM_ARGS <<< "${VLLM_ARGS:-}"
 KV_ARGS=()
+SCHED_ARGS=()
+case "$POLICY" in
+    fcfs) ;;
+    edf) SCHED_ARGS=(--scheduling-policy priority) ;;
+    *) echo "unknown POLICY $POLICY"; exit 1 ;;
+esac
 case "$MODE" in
     recompute) ;;
     lmcache)
@@ -79,7 +96,7 @@ VLOG="logs/vllm-${SLURM_JOB_ID}.log"
 SERVE=(vllm serve "$MODEL" --served-model-name Qwen/Qwen2.5-7B-Instruct --port "$PORT"
        --max-num-seqs "$MAX_NUM_SEQS" --max-model-len 32768 --num-gpu-blocks-override "$BLOCKS"
        --gpu-memory-utilization 0.90 --enable-prompt-tokens-details --enable-prefix-caching
-       --generation-config vllm "${KV_ARGS[@]}" "${EXTRA_VLLM_ARGS[@]}")
+       --generation-config vllm "${KV_ARGS[@]}" "${SCHED_ARGS[@]}" "${EXTRA_VLLM_ARGS[@]}")
 export PAA_VLLM_CMD="${SERVE[*]}" PAA_KV_MODE="$MODE" PAA_POOL_TOKENS="$POOL_TOKENS" PAA_CPU_GB="$CPU_GB" \
        PAA_MAX_NUM_SEQS="$MAX_NUM_SEQS"
 echo "${SERVE[*]}"
@@ -107,6 +124,7 @@ URL="http://localhost:$PORT/v1"
 # in the background + wait, so the TERM trap runs at once instead of after the step finishes
 python scripts/pressure_replay.py calibrate --base-url "$URL" --pool-tokens "$POOL_TOKENS" --out "$OUT" & CHILD=$!
 wait $CHILD || STATUS=$?
-python scripts/pressure_replay.py replay --base-url "$URL" --workload "$WORKLOAD" --out "$OUT" "$@" & CHILD=$!
+python scripts/pressure_replay.py replay --base-url "$URL" --workload "$WORKLOAD" --out "$OUT" \
+    --policy "$POLICY" --deadline-scale "$DEADLINE_SCALE" "$@" & CHILD=$!
 wait $CHILD || STATUS=$?
 exit "${STATUS:-0}"

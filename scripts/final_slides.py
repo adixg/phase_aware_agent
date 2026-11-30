@@ -30,18 +30,29 @@ POL = [  # run name, label, colour, width; ours last so they draw on top
     ("LLF (history estimates)", "Least slack time (LST)", "#d4a017", 2.0),
     ("LAS (Autellix-style)", "Autellix (least attained)", "#8d6e63", 2.0),
     ("EDF + LRU", "EDF", "#2f6fdf", 3.0),
-    ("My EDF (give-up + backfill)", "Your EDF (current predictor)", "#0e9fb5", 3.0),
+    ("My EDF (give-up + backfill)", "Your EDF (rollout predictor)", "#0e9fb5", 3.0),
     ("My EDF (give-up + backfill), perfect forecasts", "Your EDF, perfect forecasts (oracle)", "#29a35a", 3.0),
 ]
 TIERS = [("CPU tier 3.2x, shared link", "With a CPU tier (vLLM + KV offloading)"), ("recompute", "No CPU tier (vLLM default)")]
 SETUP = "FreeInference test week, L40S (vLLM-validated simulator), real 458K-token KV pool, deadline = 4x each session's own time"
 
 
+ROLLOUT = {"fi_load.jsonl": FIN / "r_fi_load.jsonl", "fi_burst.jsonl": FIN / "r_fi_burst.jsonl"}
+MINE = "My EDF (give-up + backfill)"
+
+
 def load_rows(*paths):
+    """Rows of the given files; "Your EDF" comes from the rollout-forecaster reruns (r_*) where they exist, replacing
+    the earlier turn-table runs, so the results test the forecaster of the Proposed Solution (P1 + P2 + P3)."""
     out = []
     for p in paths:
-        if p.exists():
-            out += [json.loads(l) for l in open(p)]
+        if not p.exists():
+            continue
+        rows = [json.loads(l) for l in open(p)]
+        r = ROLLOUT.get(p.name)
+        if r is not None and r.exists() and p.parent == V2:
+            rows = [x for x in rows if x["scheduler"] != MINE] + [json.loads(l) for l in open(r)]
+        out += rows
     return out
 
 
@@ -113,6 +124,8 @@ def slide1(out):
 def slide2(out):
     rows = load_rows(FIN / "fi_sigma.jsonl")
     d = pooled(rows, lambda r: (r["tier"], r["scheduler"]))
+    rr = load_rows(FIN / "r_fi_load.jsonl")             # the rollout predictor at the same point (load 0.9, smooth)
+    roll = pooled(rr, lambda r: r["tier"] if r["load"] == 0.9 and r["burst"] == 1.0 else None)
     sig = [(0.0, "My EDF (give-up + backfill), perfect forecasts"), (0.3, "My EDF (give-up + backfill), sigma 0.3"),
            (0.6, "My EDF (give-up + backfill), sigma 0.6"), (1.0, "My EDF (give-up + backfill), sigma 1"),
            (1.6, "My EDF (give-up + backfill), sigma 1.6")]
@@ -123,24 +136,25 @@ def slide2(out):
         ys = [d[(tier, n)] - edf for _, n in sig]
         ax.plot([s for s, _ in sig], ys, "-o", color=colors[tier], lw=3.2, ms=9,
                 label=f"{tname}  (EDF alone: {edf:.0f}% on time)")
-        real = d[(tier, "My EDF (give-up + backfill)")] - edf
-        ax.plot([1.7], [real], "D", color=colors[tier], ms=15, mec=INK, mew=1.4)
-        ax.annotate(f"{real:+.1f}", (1.7, real), xytext=(14, 8), textcoords="offset points", fontsize=13, color=colors[tier],
+        real = roll[tier] - edf
+        ax.plot([1.77], [real], "D", color=colors[tier], ms=15, mec=INK, mew=1.4)
+        ax.annotate(f"{real:+.1f}", (1.77, real), xytext=(14, 8 if tier == TIERS[0][0] else -20), textcoords="offset points",
+                    fontsize=13, color=colors[tier],
                     fontweight="bold")
     ax.axhline(0, color=INK, lw=1.4)
     ax.text(0.02, 0.2, "plain EDF", fontsize=12, color=INK)
-    ax.axvspan(1.55, 1.85, color="#f3f3f3", zorder=0)
-    ax.text(1.7, ax.get_ylim()[1] * 0.93, "current\npredictor\n(sigma 1.7)", ha="center", va="top", fontsize=12.5, color=INK)
+    ax.axvspan(1.62, 1.92, color="#f3f3f3", zorder=0)
+    ax.text(1.77, ax.get_ylim()[1] * 0.93, "rollout\npredictor\n(sigma 1.77)", ha="center", va="top", fontsize=12.5, color=INK)
     ax.set_xticks([0, 0.3, 0.6, 1.0, 1.6])
     ax.set_xticklabels(["0\nperfect", "0.3\noff by ~1.35x", "0.6\n~1.8x", "1.0\n~2.7x", "1.6\n~5x"])
-    ax.set_xlim(-0.08, 1.9)
+    ax.set_xlim(-0.08, 1.97)
     ax.set_xlabel("forecast error of the session's remaining time (sigma of log error)")
     ax.set_ylabel("gain over EDF (points of sessions on time)")
     ax.grid(axis="y", color=GRID)
     ax.legend(frameon=False, fontsize=13, loc="lower left")
     head(fig, "Predictions help only if they are far more accurate than today's",
          f"{SETUP}, load 0.9.\nYour EDF = EDF + give up on turns forecast to miss (P(finish) < 1%) + backfill. "
-         "Forecasts of each error level are synthetic; the diamonds are the real predictor.")
+         "Forecasts of each error level are synthetic; the diamonds are the\nrollout predictor (next tool P1 + tool duration P2 + session history P3, simulated forward).")
     fig.subplots_adjust(top=0.82, left=0.08, right=0.98, bottom=0.13)
     fig.savefig(out, facecolor="white")
     plt.close(fig)

@@ -10,4 +10,6 @@ LONG_ARGS=(--prompts 1024,8192,32768,65536,120000 --contexts 4096,32768,65536,12
 TAG=h200 sbatch --time=00:45:00 -C H200 scripts/step_profile.sbatch
 TAG=l40s sbatch --time=00:45:00 -C L40S scripts/step_profile.sbatch
 TAG=h200-128k MAX_MODEL_LEN=131072 sbatch --time=01:30:00 -C H200 scripts/step_profile.sbatch "${LONG_ARGS[@]}"
+# the L40S at 128K (its 458K pool holds up to ~3 decoding 120K-context requests): the replay's validated GPU
+TAG=l40s-128k MAX_MODEL_LEN=131072 sbatch --time=01:30:00 -C L40S scripts/step_profile.sbatch "${LONG_ARGS[@]}" --max-kv-tokens 400000   # later wins
 squeue -u "$USER" -o "%.10i %.20j %.8T %.20R"

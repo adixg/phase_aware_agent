@@ -14,6 +14,7 @@ by the hardware). The KV pool is set with --num-gpu-blocks-override to the match
     # on PACE, against a running server (see pressure_replay.sbatch)
     python scripts/pressure_replay.py calibrate --base-url http://localhost:PORT/v1 --pool-tokens 125000 --out DIR
     python scripts/pressure_replay.py replay --base-url http://localhost:PORT/v1 --workload FILE --out DIR
+    python scripts/pressure_replay.py replay ... --policy edf   # EDF in vLLM: priority = session deadline
 """
 
 from __future__ import annotations
@@ -103,10 +104,14 @@ def prompts_for(session: dict) -> list[list[int]]:
 
 # --- talking to vLLM ---------------------------------------------------------------------------------
 
-def complete(base_url: str, model: str, prompt: list[int], n_out: int, timeout: float = 900) -> dict:
-    """One streamed completion: times to first token and end, and the server's token counts."""
+def complete(base_url: str, model: str, prompt: list[int], n_out: int, timeout: float = 900,
+             priority: int | None = None) -> dict:
+    """One streamed completion: times to first token and end, and the server's token counts. With `priority`
+    (a server started with --scheduling-policy priority), lower values are scheduled first."""
     body = {"model": model, "prompt": prompt, "max_tokens": n_out, "min_tokens": n_out, "ignore_eos": True,
             "temperature": 0.0, "stream": True, "stream_options": {"include_usage": True}}
+    if priority is not None:
+        body["priority"] = priority
     req = urllib.request.Request(base_url.rstrip("/") + "/completions", data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
     t0 = time.perf_counter()
@@ -171,6 +176,20 @@ def _slope(x, y):
     return b, my - b * mx
 
 
+def session_alone_s(s: dict) -> float:
+    """A session's time on a typically busy L40S (the replay simulator's deadline basis): every call at the fitted
+    L40S step profile with 7 other requests decoding beside it (ref_batch 8), plus its tool gaps and replies."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from analysis.replay.run_gate import PROFILES
+    from analysis.replay.sim import call_time
+    p = PROFILES["l40s_steps"]
+    t = 0.0
+    for i, r in enumerate(s["requests"]):
+        t += call_time(p, r["prompt"] - (r["lcp"] if i else 0), r["prompt"], r["completion"])
+        t += r["gap_after_s"] or 0.0
+    return t
+
+
 def replay(args) -> None:
     """Every session on its own thread, closed loop: a request goes when the previous one has finished
     and its gap has passed. Each request's timings go to requests.jsonl."""
@@ -180,7 +199,12 @@ def replay(args) -> None:
     model = served_model(args.base_url)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    # deadlines under every policy (so FCFS and EDF runs are scored the same way): arrival + scale x time alone,
+    # in replay seconds from the start; EDF sends the deadline (ms) as the request priority
+    deadline = {s["sid"]: s["arrival_s"] / args.speedup + args.deadline_scale * session_alone_s(s) / args.speedup
+                for s in work["sessions"]}
     manifest = {"model": model, "workload": str(args.workload), "workload_meta": work["meta"], "speedup": args.speedup,
+                "policy": args.policy, "deadline_scale": args.deadline_scale, "deadlines_s": deadline,
                 "limit_sessions": args.limit_sessions,
                 "mode": os.environ.get("PAA_KV_MODE"), "pool_tokens": os.environ.get("PAA_POOL_TOKENS"),
                 "cpu_gb": os.environ.get("PAA_CPU_GB"), "vllm_cmd": os.environ.get("PAA_VLLM_CMD"),
@@ -203,13 +227,15 @@ def replay(args) -> None:
         for i, (r, p) in enumerate(zip(s["requests"], prompts)):
             ready = time.perf_counter() - t0
             try:
-                res = complete(args.base_url, model, p, r["completion"])
+                res = complete(args.base_url, model, p, r["completion"],
+                               priority=int(1000 * deadline[s["sid"]]) if args.policy == "edf" else None)
                 err = None
             except Exception as e:
                 res, err = {}, repr(e)
             done = time.perf_counter() - t0
             with lock:
                 log.write(json.dumps({"sid": s["sid"], "i": i, "ready_s": ready, "end_s": done, "error": err,
+                                      "arrival_s": s["arrival_s"] / args.speedup, "deadline_s": deadline[s["sid"]],
                                       "prompt": r["prompt"], "lcp": r["lcp"], "completion": r["completion"],
                                       "gap_after_s": r["gap_after_s"], **res}) + "\n")
                 log.flush()
@@ -260,6 +286,9 @@ def main() -> None:
     r.add_argument("--workload", required=True)
     r.add_argument("--speedup", type=float, default=1.0, help="divide arrivals and gaps by this")
     r.add_argument("--limit-sessions", type=int, default=0, help="replay only the first N sessions (smoke tests)")
+    r.add_argument("--policy", choices=["fcfs", "edf"], default="fcfs",
+                   help="edf: each request's priority is its session's deadline (server: --scheduling-policy priority)")
+    r.add_argument("--deadline-scale", type=float, default=4.0, help="deadline = arrival + this x time alone")
     r.add_argument("--out", required=True)
     args = ap.parse_args()
     {"prepare": prepare, "calibrate": calibrate, "replay": replay}[args.cmd](args)

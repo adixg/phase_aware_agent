@@ -6,8 +6,7 @@
 #   sbatch scripts/step_profile.sbatch
 #   sbatch --time=00:20:00 scripts/step_profile.sbatch --smoke          # plumbing check (args go to the script)
 #   VLLM_ARGS="--max-num-batched-tokens 8192" sbatch scripts/step_profile.sbatch   # another chunk budget
-#   MAX_MODEL_LEN=131072 sbatch scripts/step_profile.sbatch --prompts ...           # long contexts (timing only:
-#                                     past the model's trained length, via VLLM_ALLOW_LONG_MAX_MODEL_LEN)
+#   MAX_MODEL_LEN=131072 sbatch scripts/step_profile.sbatch --prompts ...           # long contexts (YaRN rope scaling)
 #   sbatch -C H200 scripts/step_profile.sbatch       # another GPU (features: L40S, H100, H200, gpu-a100, ...)
 #   scripts/submit_gpu_tests.sh                       # the three standard runs
 #
@@ -37,7 +36,13 @@ export HF_HOME="${HF_HOME:-$HOME/scratch/hf_cache}" HF_HUB_OFFLINE=1
 DEFAULT_MODEL=$(ls -d "$HF_HOME"/hub/models--${MODEL_ID//\//--}/snapshots/*/ 2>/dev/null | head -1 || true)
 MODEL="${MODEL:-$DEFAULT_MODEL}"
 [[ -n "$MODEL" ]] || { echo "no MODEL given and no $MODEL_ID snapshot in $HF_HOME/hub (download it on the login node)"; exit 1; }
-if (( MAX_MODEL_LEN > 32768 )); then export VLLM_ALLOW_LONG_MAX_MODEL_LEN=1; fi   # timing only: quality does not matter
+# Past Qwen2.5's 32K positions: YaRN rope scaling, Qwen's documented way to 128K (VLLM_ALLOW_LONG_MAX_MODEL_LEN alone
+# does not extend the rotary table, and job 7411329 hit a CUDA assert at position 32768). Compute cost is unchanged.
+LONG_ARGS=()
+if (( MAX_MODEL_LEN > 32768 )); then
+    FACTOR=$(python -c "print(${MAX_MODEL_LEN} / 32768)")
+    LONG_ARGS=(--hf-overrides "{\"rope_scaling\":{\"rope_type\":\"yarn\",\"factor\":${FACTOR},\"original_max_position_embeddings\":32768},\"max_position_embeddings\":${MAX_MODEL_LEN}}")
+fi
 echo "node $(hostname)  gpu $(nvidia-smi --query-gpu=name --format=csv,noheader | head -1)"
 echo "vllm $(python -c 'import vllm; print(vllm.__version__)')"
 
@@ -46,7 +51,7 @@ PORT=$(python -c 'import socket; s = socket.socket(); s.bind(("", 0)); print(s.g
 VLOG="logs/vllm-${SLURM_JOB_ID}.log"
 SERVE=(vllm serve "$MODEL" --served-model-name "$MODEL_ID" --port "$PORT"
        --max-num-seqs "$MAX_NUM_SEQS" --max-model-len "$MAX_MODEL_LEN" --gpu-memory-utilization 0.90
-       --enable-prompt-tokens-details --enable-prefix-caching --generation-config vllm "${EXTRA_VLLM_ARGS[@]}")
+       --enable-prompt-tokens-details --enable-prefix-caching --generation-config vllm "${LONG_ARGS[@]}" "${EXTRA_VLLM_ARGS[@]}")
 echo "${SERVE[*]}"
 "${SERVE[@]}" > "$VLOG" 2>&1 &
 VLLM_PID=$!
