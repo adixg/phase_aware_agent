@@ -101,7 +101,7 @@ POLICIES = {
     "continuum": Policy("continuum"),   # Continuum: pinned sessions first, then program (session) arrival order
     "fewest": Policy("fewest"),         # CacheWise: the request needing the fewest extra cache tokens first
 }
-EVICTIONS = ("lru", "cheap", "oracle", "cachewise")
+EVICTIONS = ("lru", "cheap", "oracle", "cachewise", "size_oracle", "size_cheap")
 STEP_CAP = 12     # steps 0..11 each get their own Cheap bucket; later ones share one per doubling
 ENGINE_EPS_S = 1e-6   # step engine: what is due within this is done now (a step lasts ~10-100 ms)
 NEVER_S = 86400.0     # next use of a session that never returns, in the Cheap gap tables
@@ -308,6 +308,7 @@ class Config:
     # remaining time; the quantile is pred_quantile on a lognormal through p10/p50/p90, the stated sigma
     # ln(p90/p10) / 2.563. A request it has no forecast for is never given up on.
     pred_table: dict | None = None
+    prefill_order: str = "arrival"   # step engine: which prompts fill a step's token budget first (arrival | deadline)
     # Backfilling: when the first call in line does not fit in memory, start a later one (in the policy's order) that
     # fits in the free memory as it is (it evicts nothing), and whose expected time leaves the first call its slack:
     # it must end before the first call's deadline less that call's own time alone (no condition if that is past).
@@ -502,7 +503,8 @@ class Simulator:
         ready = [r for r in self.runs.values() if r.ready <= t + ENGINE_EPS_S]
         dec = [r for r in ready if r.pre <= 0]
         left, alloc = max(0, p.step_tokens - len(dec)), []
-        for r in sorted((r for r in ready if r.pre > 0), key=lambda r: r.order):
+        order = (lambda r: (r.st.deadline, r.order)) if self.cfg.prefill_order == "deadline" else (lambda r: r.order)
+        for r in sorted((r for r in ready if r.pre > 0), key=order):
             g = min(r.pre, left)
             if g <= 0:
                 break
@@ -703,6 +705,14 @@ class Simulator:
         e = self.cfg.eviction
         if e == "lru":
             return now - v.idle_since
+        if e in ("size_oracle", "size_cheap"):           # GreedyDual-Size style: memory-time freed per second of
+            if v.idx in ranks:                           # recompute it costs; time to reuse as the others do
+                t = (ranks[v.idx] + 1) * self.cheap.service / self.cfg.slots
+            elif e == "size_oracle":
+                t = v.next_use - now
+            else:
+                t = self.cheap.time_to_next_use(v.cat, now - v.idle_since)
+            return v.resident * max(t, 1e-3) / max(self._rebuild_s(v.resident), 1e-6)
         if v.idx in ranks:
             return (ranks[v.idx] + 1) * self.cheap.service / self.cfg.slots
         if e == "oracle":
@@ -710,6 +720,13 @@ class Simulator:
         if e == "cachewise" and v.cat == "__none__":     # waiting on the user or finished: these go first
             return 1e12 + now - v.idle_since
         return self.cheap.time_to_next_use(v.cat, now - v.idle_since)
+
+    def _rebuild_s(self, tokens: float) -> float:
+        """Seconds to recompute a prefix of this many tokens (its prompt cost on the engine in use)."""
+        p = self.cfg.profile
+        if p.step_ms is not None:
+            return call_time(p, tokens, tokens, 0) - p.overhead_ms / 1000
+        return tokens * p.prefill_ms / 1000
 
     def _victim(self, now: float, ranks):
         """The idle session to cut next. With Continuum's pins, pinned ones are spared while any other

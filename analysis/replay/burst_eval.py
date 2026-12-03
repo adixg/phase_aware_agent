@@ -66,6 +66,12 @@ SCHEDULERS["SRPT (history estimates)"] = dict(policy="srpt_cheap")    # shortest
 SCHEDULERS["LLF (history estimates)"] = dict(policy="llf_cheap")   # least slack: deadline - remaining (history tables)
 SCHEDULERS["LLF (true remaining)"] = dict(policy="llf_oracle")    # least slack with the true remaining time
 SCHEDULERS["LAS (Autellix-style)"] = dict(policy="las")           # least GPU time attained by the session so far
+SCHEDULERS["EDF + history eviction"] = dict(policy="edf", eviction="cheap")   # evict by history-estimated tool time left
+SCHEDULERS["EDF + size-aware eviction, perfect tool times"] = dict(policy="edf", eviction="size_oracle")
+SCHEDULERS["EDF + size-aware eviction, history"] = dict(policy="edf", eviction="size_cheap")
+SCHEDULERS["EDF + deadline-ordered prefill"] = dict(policy="edf", prefill_order="deadline")
+SCHEDULERS["EDF + deadline prefill + size-aware eviction (perfect)"] = dict(policy="edf", eviction="size_oracle", prefill_order="deadline")
+SCHEDULERS["EDF + deadline prefill + size-aware eviction (history)"] = dict(policy="edf", eviction="size_cheap", prefill_order="deadline")
 SCHEDULERS["EDF + backfill"] = dict(policy="edf", backfill=True)
 # "Your EDF": EDF + give-up (P(finish) < 1%) + backfill; with Mallika's forecaster (--pred-table), with forecasts at its
 # measured error (sigma 1.6, for traces without the forecaster), or with perfect forecasts
