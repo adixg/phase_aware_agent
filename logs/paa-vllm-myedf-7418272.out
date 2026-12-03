@@ -1,0 +1,33 @@
+---------------------------------------
+Begin Slurm Prolog: Nov-30-2026 21:22:49
+Job ID:    7418272
+User ID:   aghosh367
+Account:   coc
+Job name:  paa-vllm-myedf
+Partition: ice-gpu
+QOS:       coc-ice
+---------------------------------------
+node atl1-1-03-004-21-0.pace.gatech.edu  gpu NVIDIA L40S  mode recompute  pool 125000 tokens (7813 blocks)  policy myedf (deadline 4x)
+vllm 0.31.0
+vllm serve /home/hice1/aghosh367/scratch/hf_cache/hub/models--Qwen--Qwen2.5-7B-Instruct/snapshots/a09a35458c702b33eeacc393d103063234e8bc28/ --served-model-name Qwen/Qwen2.5-7B-Instruct --port 41871 --max-num-seqs 8 --max-model-len 32768 --num-gpu-blocks-override 7813 --gpu-memory-utilization 0.90 --enable-prompt-tokens-details --enable-prefix-caching --generation-config vllm --scheduling-policy priority
+vLLM up on port 41871
+{"tokens": 2048, "cold_ttft_s": 0.14168473705649376, "gpu_hit_ttft_s": 0.029357697814702988, "after_eviction_ttft_s": 0.14923886395990849, "cached_after_eviction": 0}
+{"tokens": 4096, "cold_ttft_s": 0.3112349659204483, "gpu_hit_ttft_s": 0.032341872807592154, "after_eviction_ttft_s": 0.3136281343176961, "cached_after_eviction": 0}
+{"tokens": 8192, "cold_ttft_s": 0.6609567706473172, "gpu_hit_ttft_s": 0.038660055957734585, "after_eviction_ttft_s": 0.6666929349303246, "cached_after_eviction": 0}
+{"tokens": 16384, "cold_ttft_s": 1.473487727344036, "gpu_hit_ttft_s": 0.051023852080106735, "after_eviction_ttft_s": 1.4759067981503904, "cached_after_eviction": 0}
+{"tokens": 28672, "cold_ttft_s": 3.020558558870107, "gpu_hit_ttft_s": 0.07083472376689315, "after_eviction_ttft_s": 2.9870644793845713, "cached_after_eviction": 0}
+{"model": "Qwen/Qwen2.5-7B-Instruct", "pool_tokens": 125000, "prefill_ms_per_token": 0.10803547911886752, "overhead_ms": -161.70408319787555, "after_eviction_ms_per_token": 0.10662860387315662, "decode_ms_per_token_alone": 20.135079445809478}
+3936 requests, 0 errors, wall 880 s
+results: results/traces/pressure-7418272_recompute_pool125000_myedf
+---------------------------------------
+Begin Slurm Epilog: Nov-30-2026 21:47:48
+Job ID:        7418272
+User ID:       aghosh367
+Account:       coc
+Job name:      paa-vllm-myedf
+Resources:     cpu=6,gres/gpu:l40s=1,mem=24G,node=1
+Rsrc Used:     cput=02:30:00,vmem=0,walltime=00:25:00,mem=10379052K,energy_used=0
+Partition:     ice-gpu
+QOS:           coc-ice
+Nodes:         atl1-1-03-004-21-0
+---------------------------------------

@@ -1,0 +1,45 @@
+{
+ "model": "Qwen/Qwen2.5-7B-Instruct",
+ "pool_tokens": 125000,
+ "points": [
+  {
+   "tokens": 2048,
+   "cold_ttft_s": 0.16357693122699857,
+   "gpu_hit_ttft_s": 0.030023450031876564,
+   "after_eviction_ttft_s": 0.14943462191149592,
+   "cached_after_eviction": 0
+  },
+  {
+   "tokens": 4096,
+   "cold_ttft_s": 0.30719374120235443,
+   "gpu_hit_ttft_s": 0.03298659576103091,
+   "after_eviction_ttft_s": 0.3148054606281221,
+   "cached_after_eviction": 0
+  },
+  {
+   "tokens": 8192,
+   "cold_ttft_s": 0.6652563121169806,
+   "gpu_hit_ttft_s": 0.04078454105183482,
+   "after_eviction_ttft_s": 0.6611042921431363,
+   "cached_after_eviction": 0
+  },
+  {
+   "tokens": 16384,
+   "cold_ttft_s": 1.4737801910378039,
+   "gpu_hit_ttft_s": 0.05195921007543802,
+   "after_eviction_ttft_s": 1.4840035298839211,
+   "cached_after_eviction": 0
+  },
+  {
+   "tokens": 28672,
+   "cold_ttft_s": 3.0175372399389744,
+   "gpu_hit_ttft_s": 0.07266279915347695,
+   "after_eviction_ttft_s": 2.9814768149517477,
+   "cached_after_eviction": 0
+  }
+ ],
+ "prefill_ms_per_token": 0.10750912038173228,
+ "overhead_ms": -151.56745243774617,
+ "after_eviction_ms_per_token": 0.1065274848101645,
+ "decode_ms_per_token_alone": 20.123797882559714
+}
