@@ -70,7 +70,7 @@ def test_replay_sends_every_request_with_forced_output_lengths(stub, tmp_path):
     wl = tmp_path / "w.json"
     wl.write_text(json.dumps(workload()))
     args = type("A", (), {"base_url": url, "workload": str(wl), "speedup": 1.0, "out": str(tmp_path / "run"),
-                          "limit_sessions": 0})()
+                          "limit_sessions": 0, "policy": "fcfs", "priorities": None, "deadline_scale": 4.0})()
     pr.replay(args)
     rows = [json.loads(l) for l in open(tmp_path / "run/requests.jsonl")]
     assert len(rows) == 5 and all(r["error"] is None for r in rows)
