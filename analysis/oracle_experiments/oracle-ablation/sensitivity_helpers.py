@@ -9,9 +9,7 @@ import sys
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "source"))
 
-from analysis.replay.run_gate import BUDGET_QUANTILES, PROFILES, SPANS, find_compress
-
-TRAIN_DAYS = SPANS["2weeks"][0]   # the span this experiment was written for (train Aug 23-29)
+from analysis.replay.run_gate import BUDGET_QUANTILES, PROFILES, TRAIN_DAYS, find_compress
 from analysis.replay.sim import Cheap, Config, Simulator, build_sessions, summarize
 
 DAYS = ("2026-08-30", "2026-08-31", "2026-09-01")

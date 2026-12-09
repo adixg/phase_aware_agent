@@ -14,9 +14,7 @@ sys.path.insert(0, str(ROOT / "source"))
 import orjson
 import zstandard
 from analysis.replay.extract import BLOCK_TOKENS, _cut_blocks, _lcp
-from analysis.replay.run_gate import BUDGET_QUANTILES, PROFILES, SPANS
-
-TRAIN_DAYS = SPANS["2weeks"][0]   # the span this experiment was written for (train Aug 23-29)
+from analysis.replay.run_gate import BUDGET_QUANTILES, PROFILES, TRAIN_DAYS
 from analysis.replay.sim import build_sessions
 
 DAYS = ("2026-08-30", "2026-08-31", "2026-09-01")
