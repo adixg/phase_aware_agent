@@ -1,21 +1,21 @@
 #!/bin/bash
 # Serial AgenticRAGTracer run against a local vLLM server, on one PACE ICE GPU.
 #
-#   sbatch scripts/run_slice.sbatch                   # 20 tasks
-#   LIMIT=100 sbatch scripts/run_slice.sbatch         # whole slice
-#   LIMIT=all sbatch --time=01:30:00 scripts/run_slice.sbatch --tasks all   # whole dataset (1,305 tasks)
-#   MODEL=/path/to/model/dir sbatch scripts/run_slice.sbatch
-#   sbatch scripts/run_slice.sbatch --retriever embedding   # extra args go to run_slice.py
-#   sbatch scripts/run_slice.sbatch --concurrency 8 --retrieve-delay lognormal:0.3,0.8
-#   sbatch scripts/run_slice.sbatch --concurrency 32 --retrieve-delay lognormal:0.3,0.8 --retrieve-workers 4
-#   sbatch scripts/run_slice.sbatch --concurrency 32 --llm-slots 8   # LLM calls queue in the client (WAIT spans)
-#   sbatch scripts/run_slice.sbatch --arrival-rate 1.5      # open loop: Poisson arrivals, 1.5 jobs/s
-#   sbatch scripts/run_slice.sbatch --top-k 20   # bigger observations (~150 tokens per passage): more context, more KV
+#   sbatch legacy/scripts/run_slice.sbatch                   # 20 tasks
+#   LIMIT=100 sbatch legacy/scripts/run_slice.sbatch         # whole slice
+#   LIMIT=all sbatch --time=01:30:00 legacy/scripts/run_slice.sbatch --tasks all   # whole dataset (1,305 tasks)
+#   MODEL=/path/to/model/dir sbatch legacy/scripts/run_slice.sbatch
+#   sbatch legacy/scripts/run_slice.sbatch --retriever embedding   # extra args go to run_slice.py
+#   sbatch legacy/scripts/run_slice.sbatch --concurrency 8 --retrieve-delay lognormal:0.3,0.8
+#   sbatch legacy/scripts/run_slice.sbatch --concurrency 32 --retrieve-delay lognormal:0.3,0.8 --retrieve-workers 4
+#   sbatch legacy/scripts/run_slice.sbatch --concurrency 32 --llm-slots 8   # LLM calls queue in the client (WAIT spans)
+#   sbatch legacy/scripts/run_slice.sbatch --arrival-rate 1.5      # open loop: Poisson arrivals, 1.5 jobs/s
+#   sbatch legacy/scripts/run_slice.sbatch --top-k 20   # bigger observations (~150 tokens per passage): more context, more KV
 #   MAX_NUM_SEQS=16 sbatch ...               # vLLM runs at most 16 requests per step; the rest queue
 #   VLLM_ARGS="--num-gpu-blocks-override 1500" sbatch ...  # extra vllm serve flags (here: a small KV cache)
 #   VLLM_BATCH_INVARIANT=1 sbatch ...        # VLLM_* env vars reach vllm serve; recorded in the manifest
-#   sbatch -C A100-40GB scripts/run_slice.sbatch             # one GPU type only (timing runs)
-#   sbatch --time=01:00:00 scripts/run_slice.sbatch         # give LIMIT=100 headroom (~12 min expected)
+#   sbatch -C A100-40GB legacy/scripts/run_slice.sbatch             # one GPU type only (timing runs)
+#   sbatch --time=01:00:00 legacy/scripts/run_slice.sbatch         # give LIMIT=100 headroom (~12 min expected)
 #
 # Submit from the repo root. Expects the env at ~/scratch/conda-envs/paa, the
 # model already downloaded (compute nodes are offline), and the dataset at
@@ -89,7 +89,7 @@ sleep 1; grep -q '"GET /health' "$VLOG" || { echo "port $PORT is answered by ano
 echo "vLLM up on port $PORT"
 
 LIMIT_ARGS=(--limit "$LIMIT"); [[ "$LIMIT" == all ]] && LIMIT_ARGS=()   # LIMIT=all: every task
-python scripts/run_slice.py --llm vllm --base-url "http://localhost:$PORT/v1" "${LIMIT_ARGS[@]}" --run-prefix "run-${SLURM_JOB_ID}" --out-dir "$OUT" "$@" || STATUS=$?
+python legacy/scripts/run_slice.py --llm vllm --base-url "http://localhost:$PORT/v1" "${LIMIT_ARGS[@]}" --run-prefix "run-${SLURM_JOB_ID}" --out-dir "$OUT" "$@" || STATUS=$?
 
 for d in "$OUT"/*/; do
     [[ -d "$d" ]] || continue   # no run folder: run_slice.py failed before starting

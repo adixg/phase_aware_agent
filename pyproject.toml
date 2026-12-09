@@ -3,18 +3,19 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "rag-scheduler"
-version = "0.1.0"
-description = "ReAct RAG agent + phase-labeled tracer for the phase-aware scheduling project"
+name = "phase-aware-agent"
+version = "1.0.0"
+description = "Deadline-aware serving of LLM agent sessions: trace-replay simulator, scheduling policies and workload predictors"
 requires-python = ">=3.10"
-dependencies = ["langgraph>=0.2"]
+dependencies = ["numpy", "orjson", "zstandard"]   # the replay simulator and the scheduling sweeps
 
 [project.optional-dependencies]
-test = ["pytest", "numpy"]
-embedding = ["numpy", "sentence-transformers"]  # agent/retriever/embedding.py
-analysis = ["scipy>=1.9", "matplotlib"]
-data = ["pyarrow"]  # only for scripts/fetch_workloads.py (HotpotQA parquet -> JSON)
-predictors = ["numpy", "orjson", "zstandard", "huggingface_hub", "scikit-learn"]  # analysis/dag: build the trace rows and fit the predictors
+figures = ["matplotlib", "pillow"]                 # scripts/final_slides.py, scheduler videos
+predictors = ["scikit-learn", "pandas", "scipy", "lightgbm", "catboost", "huggingface_hub", "threadpoolctl", "joblib"]  # analysis/dag, prediction/
+oracle = ["ortools"]                               # analysis/replay/workflow_oracle.py
+test = ["pytest"]
+legacy = ["langgraph>=0.2", "pyarrow"]             # legacy/: the first-phase RAG agent (see legacy/README.md)
+embedding = ["sentence-transformers"]              # legacy/agent/retriever/embedding.py
 
 [tool.setuptools.packages.find]
-include = ["agent*", "serving*", "prediction*", "replay*", "analysis*"]
+include = ["serving*", "prediction*", "analysis*"]

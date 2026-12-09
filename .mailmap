@@ -1,0 +1,8 @@
+# One name per person in `git shortlog -sn` and `git log`: each of us committed under several names and emails.
+Aditya Ghosh <adityaghosh2772@gmail.com>
+Aditya Ghosh <adityaghosh2772@gmail.com> <aghosh367@login-ice-gnr-1.pace.gatech.edu>
+Mallika Lakshminarayan <mallika8laks@gmail.com>
+Mallika Lakshminarayan <mallika8laks@gmail.com> <118771539+mallika-l@users.noreply.github.com>
+Andrew Park <andy@Andrews-MacBook-Air-3.local>
+Andrew Park <andy@Andrews-MacBook-Air-3.local> <andy@ipsec-10-2-1-124.vpn.gatech.edu>
+Andrew Park <andy@Andrews-MacBook-Air-3.local> <andy@Mac.hsd1.ga.comcast.net>

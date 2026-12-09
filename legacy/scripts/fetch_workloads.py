@@ -1,6 +1,6 @@
 """Download raw workload data into ./data (gitignored). The only step that needs network.
 
-    python scripts/fetch_workloads.py [agentic_rag_tracer hotpotqa musique]
+    python legacy/scripts/fetch_workloads.py [agentic_rag_tracer hotpotqa musique]
 
 HotpotQA is published on HuggingFace as parquet, so it needs `pip install -e ".[data]"`
 (pyarrow); it is converted back to the original hotpot_dev_distractor_v1.json layout.
@@ -13,7 +13,7 @@ import json
 import urllib.request
 from pathlib import Path
 
-DATA = Path(__file__).resolve().parents[1] / "data"
+DATA = Path(__file__).resolve().parents[2] / "data"
 HF = "https://huggingface.co/datasets/{repo}/resolve/main/{path}"
 
 

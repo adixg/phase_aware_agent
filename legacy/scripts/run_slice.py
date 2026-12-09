@@ -1,8 +1,8 @@
 """Run AgenticRAGTracer tasks against one LLM server and trace each job.
 
-    python scripts/run_slice.py --llm vllm --limit 20
-    python scripts/run_slice.py --llm vllm --concurrency 8 --retrieve-delay lognormal:0.3,0.8
-    python scripts/run_slice.py --llm mock --limit 3      # plumbing check, no server
+    python legacy/scripts/run_slice.py --llm vllm --limit 20
+    python legacy/scripts/run_slice.py --llm vllm --concurrency 8 --retrieve-delay lognormal:0.3,0.8
+    python legacy/scripts/run_slice.py --llm mock --limit 3      # plumbing check, no server
 
 Builds the retriever once over the whole slice's pooled passages (so retrieval
 difficulty doesn't depend on --limit), then runs each task through `run_one`.
@@ -47,6 +47,10 @@ import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+import sys as _sys
+_ROOT = Path(__file__).resolve().parents[2]
+_sys.path[:0] = [str(_ROOT / "legacy"), str(_ROOT)]   # agent/ lives in legacy/, serving/ at the root
 
 from agent.delay import job_delay, parse_delay
 from agent.llm_backend import MockLLM, VLLMBackend, react_system_prompt

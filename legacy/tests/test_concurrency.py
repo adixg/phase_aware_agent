@@ -1,6 +1,7 @@
 """Delay specs, the vLLM metrics parser/poller, and run_slice's concurrent mode (mock LLM)."""
 
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -13,7 +14,7 @@ from agent.delay import job_delay, parse_delay
 from serving.instrumentation.vllm_metrics import MetricsPoller, parse_metrics
 from test_workloads import _write_fixtures
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]   # the repository root
 
 
 @pytest.mark.parametrize("spec", ["0.25", "uniform:0.1,0.4", "lognormal:0.3,0.8"])
@@ -90,9 +91,10 @@ def test_poller_samples_until_stopped(tmp_path):
 def _run_slice(tmp_path, *extra):
     (tmp_path / "data").mkdir()
     _write_fixtures(tmp_path / "data")
-    subprocess.run([sys.executable, "scripts/run_slice.py", "--llm", "mock", "--tasks", "all",
+    subprocess.run([sys.executable, "legacy/scripts/run_slice.py", "--llm", "mock", "--tasks", "all",
                     "--data-dir", str(tmp_path / "data"), "--out-dir", str(tmp_path / "out"),
-                    "--run-id", "r", *extra], cwd=ROOT, check=True, capture_output=True)
+                    "--run-id", "r", *extra], cwd=ROOT, check=True, capture_output=True,
+                   env={**os.environ, "PYTHONPATH": f"{ROOT / 'legacy'}:{ROOT}"})
     run_dir = tmp_path / "out" / "r"
     manifest = json.loads((run_dir / "manifest.json").read_text())
     traces = {p.stem: [json.loads(line) for line in p.read_text().splitlines()] for p in run_dir.glob("*.jsonl")}
