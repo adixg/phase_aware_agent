@@ -12,8 +12,9 @@ dependencies = ["langgraph>=0.2"]
 [project.optional-dependencies]
 test = ["pytest", "numpy"]
 embedding = ["numpy", "sentence-transformers"]  # agent/retriever/embedding.py
-analysis = ["scipy>=1.9"]
+analysis = ["scipy>=1.9", "matplotlib"]
 data = ["pyarrow"]  # only for scripts/fetch_workloads.py (HotpotQA parquet -> JSON)
+predictors = ["numpy", "orjson", "zstandard", "huggingface_hub", "scikit-learn"]  # analysis/dag: build the trace rows and fit the predictors
 
 [tool.setuptools.packages.find]
 include = ["agent*", "serving*", "prediction*", "replay*", "analysis*"]

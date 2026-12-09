@@ -1,0 +1,50 @@
+{
+ "task": "tool_duration",
+ "kind": "gbt_duration",
+ "role": "challenger",
+ "grid": [
+  {
+   "learning_rate": 0.05,
+   "max_leaf_nodes": 31,
+   "max_iter": 3000,
+   "min_samples_leaf": 400,
+   "l2_regularization": 1.0
+  },
+  {
+   "learning_rate": 0.05,
+   "max_leaf_nodes": 31,
+   "max_iter": 3000,
+   "min_samples_leaf": 400,
+   "l2_regularization": 10.0
+  },
+  {
+   "learning_rate": 0.05,
+   "max_leaf_nodes": 31,
+   "max_iter": 3000,
+   "min_samples_leaf": 400,
+   "l2_regularization": 100.0
+  },
+  {
+   "learning_rate": 0.05,
+   "max_leaf_nodes": 31,
+   "max_iter": 3000,
+   "min_samples_leaf": 1600,
+   "l2_regularization": 1.0
+  },
+  {
+   "learning_rate": 0.05,
+   "max_leaf_nodes": 31,
+   "max_iter": 3000,
+   "min_samples_leaf": 1600,
+   "l2_regularization": 10.0
+  },
+  {
+   "learning_rate": 0.05,
+   "max_leaf_nodes": 31,
+   "max_iter": 3000,
+   "min_samples_leaf": 1600,
+   "l2_regularization": 100.0
+  }
+ ],
+ "notes": "Regularization round, written after the validation of gbt_duration and so informed by it (every refit used all 1,000 rounds; training-days score well below validation). The validated setting's learning rate (0.05) and leaves (31) are kept; rows per leaf in {400, 1600} x L2 in {1, 10, 100}, up to 3,000 rounds so early stopping (10% of the fit rows, 20 rounds) decides. Decision rule, fixed now: validate only if the best setting beats gbt_duration's tuning score (CRPS 11.4831 s) by at least 0.5% relative; if it does, the validation is a second read of Aug 23 - Sep 1 for this task and is reported as such. Otherwise it is reported as a negative tuning result and the validation week is not read."
+}

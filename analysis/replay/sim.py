@@ -22,7 +22,7 @@ import statistics
 import zlib
 from collections import defaultdict, deque
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -72,6 +72,17 @@ class Policy:
     gaps: bool = False        # true future tool gaps
     tokens: bool = False      # true future service, including this call's completion length
     predicted: bool = False   # a predictor's remaining time (Config.pred_*) instead of the flags above
+    lookahead: int | None = None  # true service and gaps for the next k requests of the turn (this one
+                                  # included), historical averages beyond; overrides the three flags
+    pure: bool = False        # no deadline logic: a turn judged lost is not pushed behind the others
+    scope: str | None = None  # how much of a session's future is true when a deadline covers the whole session
+                              # (the oracle decomposition): "cur" = the calls left in the current user turn, the
+                              # later turns from the history table; "count" = the same plus the true number of
+                              # later turns, each at the average size. Everything else stays historical.
+    forecast: str | None = None   # remaining calls from a fitted admission forecaster instead of the Cheap
+                                  # table: "first" = first user turn of a session only (what the predictor
+                                  # was built for; later turns fall back to Cheap), "all" = every turn,
+                                  # "online" = the online forecaster's estimate at this request's admission
 
 
 POLICIES = {
@@ -100,8 +111,23 @@ POLICIES = {
     # baselines from the literature (Config.pin="ttl" and eviction="cachewise" complete them)
     "continuum": Policy("continuum"),   # Continuum: pinned sessions first, then program (session) arrival order
     "fewest": Policy("fewest"),         # CacheWise: the request needing the fewest extra cache tokens first
+    # shortest remaining time first for mean latency (JCT): the fair comparison with attained service
+    "psrpt_cheap": Policy("srpt", pure=True),
+    "psrpt_oracle": Policy("srpt", True, True, True, pure=True),
 }
-EVICTIONS = ("lru", "cheap", "oracle", "cachewise", "size_oracle", "size_cheap")
+LOOKAHEAD_DEPTHS = (1, 2, 4, 8)
+POLICIES["psrpt_calls"] = Policy("srpt", calls=True, pure=True)
+for _fam, _kind, _pure in (("llf", "llf", False), ("srpt", "srpt", False), ("psrpt", "srpt", True)):
+    POLICIES[f"{_fam}_predfirst"] = Policy(_kind, pure=_pure, forecast="first")
+    POLICIES[f"{_fam}_predall"] = Policy(_kind, pure=_pure, forecast="all")
+    POLICIES[f"{_fam}_online"] = Policy(_kind, pure=_pure, forecast="online")
+    POLICIES[f"{_fam}_ucur"] = Policy(_kind, pure=_pure, scope="cur")
+    POLICIES[f"{_fam}_ucount"] = Policy(_kind, pure=_pure, scope="count")
+for _k in LOOKAHEAD_DEPTHS:
+    POLICIES[f"llf_la{_k}"] = Policy("llf", lookahead=_k)
+    POLICIES[f"srpt_la{_k}"] = Policy("srpt", lookahead=_k)
+    POLICIES[f"psrpt_la{_k}"] = Policy("srpt", lookahead=_k, pure=True)
+EVICTIONS = ("lru", "cheap", "oracle", "cachewise", "size_oracle", "size_cheap", "online")
 STEP_CAP = 12     # steps 0..11 each get their own Cheap bucket; later ones share one per doubling
 ENGINE_EPS_S = 1e-6   # step engine: what is due within this is done now (a step lasts ~10-100 ms)
 NEVER_S = 86400.0     # next use of a session that never returns, in the Cheap gap tables
@@ -123,6 +149,25 @@ class Req:
     rem_calls: int = 0    # from this request to the end of the turn, inclusive
     rem_service: float = 0.0
     rem_gaps: float = 0.0
+    nxt: "Req | None" = field(default=None, compare=False, repr=False)  # next request of the turn
+    uturn: int = 0        # which user message this request answers (0 = the session's first), whatever the deadline unit
+    rem_uturn: int = 0    # requests left in this user turn, this one included
+    fut_turns: int = 0    # user turns still to come after this one
+    fut_calls: int = 0    # requests in those later turns
+    pred_first: float = 0.0   # forecast remaining calls (this one included), first user turns only; 0 = none
+    pred_all: float = 0.0     # the same, from a forecaster fitted on every turn
+    pred_online: float = 0.0  # online forecaster at this request's admission: remaining calls, this one included
+    pred_stall: float = -1.0  # online forecaster when this request's response completes: wall time of its round (s)
+
+
+@dataclass(slots=True)
+class TurnMeta:
+    """What is known when a turn is admitted (model, prompt) and how it turned out, for fitting a forecaster."""
+    model: str | None
+    prompt: int           # provider prompt tokens of the turn's first request
+    calls: int            # requests in the turn
+    tools: int            # tool calls it emitted
+    duration_ms: int      # first request's start to last request's end
 
 
 @dataclass
@@ -131,6 +176,8 @@ class Session:
     arrival: float
     reqs: list[Req]
     z: list[float]        # per turn: duration with no contention
+    harness: str | None = None
+    turns: list[TurnMeta] = field(default_factory=list)
 
 
 def reply_time(spec: str) -> Callable[[str, int, float], float]:
@@ -165,10 +212,11 @@ def build_sessions(raw: list[dict], profile: Profile, max_think_s: float = 3600.
     t0 = min(s["start"] for s in raw)
     out = []
     for s in sorted(raw, key=lambda s: (s["start"], s["sid"])):
-        reqs, rs, turn, step = [], s["requests"], -1, 0
+        reqs, rs, turn, step, uturns = [], s["requests"], -1, 0, []
         for i, r in enumerate(rs):
             if i == 0 or (r["user"] and unit == "turn"):
                 turn, step = turn + 1, 0
+            uturns.append((uturns[-1] + 1 if uturns else 0) if i and r["user"] else (uturns[-1] if uturns else 0))
             base = 0
             if i:
                 base = r["lcp"] + (rs[i - 1]["completion"] if r["append"] else 0)
@@ -183,8 +231,37 @@ def build_sessions(raw: list[dict], profile: Profile, max_think_s: float = 3600.
             reqs.append(Req(r["prompt"], min(base, r["prompt"]), r["completion"], gap, r["cat"],
                             rs[i - 1]["cat"] if i else "__start__", step, turn, ends_turn))
             step += 1
-        out.append(Session(s["sid"], (s["start"] - t0) / 1000, reqs, _annotate(reqs, profile)))
+        for a, b in zip(reqs, reqs[1:]):
+            if not a.last_in_turn:
+                a.nxt = b
+        _user_turns(reqs, uturns)
+        out.append(Session(s["sid"], (s["start"] - t0) / 1000, reqs, _annotate(reqs, profile),
+                           s.get("harness"), _turn_meta(rs, reqs)))
     return out
+
+
+def _user_turns(reqs: list[Req], uturns: list[int]) -> None:
+    """Where each user message's turn starts and ends, which a session-level deadline otherwise hides:
+    the requests left in this user turn, and the turns and requests still to come after it."""
+    last, left, later = uturns[-1], 0, 0         # `later` counts the requests of turns after the current one
+    for i in range(len(reqs) - 1, -1, -1):
+        r, u = reqs[i], uturns[i]
+        if i + 1 < len(reqs) and uturns[i + 1] != u:
+            later += left                        # stepped back into the previous user turn: the one just left is "later"
+            left = 0
+        left += 1
+        r.uturn, r.rem_uturn, r.fut_turns, r.fut_calls = u, left, last - u, later
+
+
+def _turn_meta(raw: list[dict], reqs: list[Req]) -> list[TurnMeta]:
+    first: dict[int, int] = {}
+    last: dict[int, int] = {}
+    for i, r in enumerate(reqs):
+        first.setdefault(r.turn, i)
+        last[r.turn] = i
+    return [TurnMeta(raw[a].get("model"), raw[a].get("provider_prompt") or raw[a]["prompt"], b - a + 1,
+                     sum(raw[i].get("n_tools") or 0 for i in range(a, b + 1)), raw[b].get("end", 0) - raw[a].get("start", 0))
+            for t, a in sorted(first.items()) for b in (last[t],)]
 
 
 def _annotate(reqs: list[Req], profile: Profile) -> list[float]:
@@ -216,8 +293,14 @@ class Cheap:
         self.profile = profile
         by_key, by_step, gaps = defaultdict(list), defaultdict(list), defaultdict(list)
         completions, news, prompts, tool_gaps = [], [], [], []
+        by_user_turn, turn_sizes = defaultdict(list), []      # per user turn, not per request
         for s in sessions:
+            started = set()
             for r in s.reqs:
+                if r.uturn not in started:
+                    started.add(r.uturn)
+                    by_user_turn[step_bucket(r.uturn)].append(r.fut_calls)
+                    turn_sizes.append(r.rem_uturn)
                 k = step_bucket(r.step)
                 by_key[(k, r.prev_cat)].append(r.rem_calls)
                 by_step[k].append(r.rem_calls)
@@ -230,6 +313,10 @@ class Cheap:
                     NEVER_S if r.gap is None else r.gap)
         self.calls = {k: sum(v) / len(v) for k, v in by_key.items() if len(v) >= MIN_BUCKET}
         self.calls_step = {k: sum(v) / len(v) for k, v in by_step.items()}
+        self.fut_calls_by_turn = {k: sum(v) / len(v) for k, v in by_user_turn.items() if len(v) >= MIN_BUCKET}
+        every = [x for v in by_user_turn.values() for x in v]
+        self.fut_calls_all = sum(every) / len(every) if every else 0.0
+        self.calls_per_uturn = sum(turn_sizes) / len(turn_sizes) if turn_sizes else 1.0
         self.completion = sum(completions) / len(completions)
         self.gap = sum(tool_gaps) / len(tool_gaps)
         self.service = call_time(profile, sum(news) / len(news), sum(prompts) / len(prompts), self.completion)
@@ -245,6 +332,15 @@ class Cheap:
         k = step_bucket(r.step)
         return max(1.0, self.calls.get((k, r.prev_cat), self.calls_step.get(k, 1.0)))
 
+    def future_calls(self, uturn: int) -> float:
+        """Requests expected in the user turns after this one, from the turn index alone: the average over
+        training sessions that reached this turn (so it conditions on survival). Sparse late turns borrow
+        the nearest earlier turn that has enough sessions."""
+        for k in range(step_bucket(uturn), -1, -1):
+            if k in self.fut_calls_by_turn:
+                return self.fut_calls_by_turn[k]
+        return self.fut_calls_all
+
     def time_to_next_use(self, cat: str, elapsed: float) -> float:
         """Mean residual gap: E[G - t | G > t] for this tool category, given t already elapsed."""
         v = self.gaps.get(cat) or self.gaps.get("Other")
@@ -255,9 +351,31 @@ class Cheap:
         return NEVER_S if i == len(v) else tail[i] / (len(v) - i) - elapsed
 
 
+def estimate_windowed(r: Req, k: int, cheap: Cheap) -> float:
+    """Remaining time in this turn when the next `k` requests are known exactly (their service and
+    the gap after each) and the rest of the turn is a historical average. Exact once the window
+    reaches the end of the turn, so a deep enough window equals the full oracle."""
+    total, cur = 0.0, r
+    for _ in range(k):
+        total += cur.ideal
+        if cur.nxt is None:
+            return total
+        total += cur.gap
+        cur = cur.nxt
+    return total + cheap.service + (cheap.remaining_calls(cur) - 1) * (cheap.service + cheap.gap)
+
+
 def estimate_remaining(r: Req, p: Policy, cheap: Cheap, profile: Profile) -> float:
     """Remaining time in this turn, each ingredient either true (the policy's flags) or historical."""
+    if p.lookahead is not None:
+        return estimate_windowed(r, p.lookahead, cheap)
     n = float(r.rem_calls) if p.calls else cheap.remaining_calls(r)
+    if p.scope:                       # a session-level deadline: split the remaining calls into this user turn and the rest
+        later = cheap.future_calls(r.uturn) if p.scope == "cur" else r.fut_turns * cheap.calls_per_uturn
+        n = float(r.rem_uturn) + later
+    if p.forecast:
+        forecast = getattr(r, f"pred_{p.forecast}")
+        n = forecast if forecast > 0 else n
     current = r.ideal if p.tokens else call_time(profile, r.prompt - r.base, r.prompt, cheap.completion)
     later = r.rem_calls - 1
     service = (r.rem_service - r.ideal) / later if p.tokens and later else cheap.service
@@ -369,12 +487,13 @@ class TurnResult:
 class _State:
     __slots__ = ("s", "idx", "i", "resident", "idle_since", "next_use", "cat", "attained", "turn_arrival", "deadline",
                  "resume", "loaded_at", "prefetch_tokens", "prefetch_seq", "cpu", "cpu_touch", "pin_until",
-                 "session_start")
+                 "session_start", "pred")
 
     def __init__(self, s: Session, idx: int):
         self.s, self.idx, self.i, self.resident = s, idx, 0, 0
         self.idle_since = self.next_use = 0.0
         self.cat = "__none__"
+        self.pred = -1.0              # online forecast of the stall its last finished request is in (-1 = none)
         self.attained = self.turn_arrival = self.deadline = 0.0
         self.resume = None   # (prompt, base, completion) of a preempted request still to finish
         self.loaded_at = 0.0       # when a reload from CPU in progress completes
@@ -628,10 +747,10 @@ class Simulator:
     def _lost(self, item, now: float) -> bool:
         """The policy judges this turn unable to make its deadline."""
         p, st = self.policy, self.states[item[2]]
-        return (p.kind in ("edf", "edf_srpt") and now > st.deadline) or \
-            (p.kind in ("llf", "srpt") and now + item[4] > st.deadline) or \
-            (p.kind == "edf_giveup" and now + item[4] > st.deadline
-             and (self.cfg.giveup_pressure_s is None or now - self.last_squeeze <= self.cfg.giveup_pressure_s))
+        return not p.pure and ((p.kind in ("edf", "edf_srpt") and now > st.deadline) or
+                               (p.kind in ("llf", "srpt") and now + item[4] > st.deadline) or
+                               (p.kind == "edf_giveup" and now + item[4] > st.deadline
+                                and (self.cfg.giveup_pressure_s is None or now - self.last_squeeze <= self.cfg.giveup_pressure_s)))
 
     def _predicted_remaining(self, st: _State, r: Req) -> float:
         """The stand-in predictor's estimate (the median sample), or 0 for a gated-out request."""
@@ -719,7 +838,10 @@ class Simulator:
             return v.next_use - now
         if e == "cachewise" and v.cat == "__none__":     # waiting on the user or finished: these go first
             return 1e12 + now - v.idle_since
-        return self.cheap.time_to_next_use(v.cat, now - v.idle_since)
+        elapsed = now - v.idle_since
+        if e == "online" and v.pred - elapsed > 0:      # the forecast stall has not run out yet
+            return v.pred - elapsed
+        return self.cheap.time_to_next_use(v.cat, elapsed)
 
     def _rebuild_s(self, tokens: float) -> float:
         """Seconds to recompute a prefix of this many tokens (its prompt cost on the engine in use)."""
@@ -906,6 +1028,7 @@ class Simulator:
             if self.trace is not None:
                 self.trace.append((now, "turn_done", st.idx, dict(late=latency > budget)))
         st.cat, st.idle_since = r.cat if not r.last_in_turn else "__none__", now
+        st.pred = -1.0 if r.last_in_turn else r.pred_stall    # a finished turn is known to be over: the table covers it
         self.idle[st.idx] = st
         if self.cfg.cpu_tokens < math.inf:
             self._cpu_store(st, st.resident, now)
@@ -1022,6 +1145,9 @@ def summarize(sim: Simulator, horizon: float | None = None) -> dict:
         "attainment_all": sum(not x.missed for x in t) / len(t) if t else None,
         "mean_latency": sum(lat) / len(lat) if lat else None,
         "p95_latency": lat[int(0.95 * len(lat))] if lat else None,
+        "p99_latency": lat[int(0.99 * len(lat))] if lat else None,
+        "mean_slowdown": sum(x.latency / x.z for x in t if x.z > 0) / sum(1 for x in t if x.z > 0)
+        if any(x.z > 0 for x in t) else None,
         "hit_rate": sim.tokens_hit / sim.tokens_prompt if sim.tokens_prompt else None,
         "tokens_evicted": sim.tokens_evicted,
         "preemptions": sim.preemptions,

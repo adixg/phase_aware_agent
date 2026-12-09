@@ -6,7 +6,9 @@ import math
 from statistics import mean
 
 from sensitivity_helpers import DAYS, PROFILE, ROOT, KV, ObservedSimulator, load, quantile
-from analysis.replay.run_gate import BUDGET_QUANTILES, TRAIN_DAYS, find_compress
+from analysis.replay.run_gate import BUDGET_QUANTILES, SPANS, find_compress
+
+TRAIN_DAYS = SPANS["2weeks"][0]   # the span this experiment was written for (train Aug 23-29)
 from analysis.replay.sim import Cheap, Config, POLICIES, estimate_remaining, summarize
 
 VARIANTS = [("edf", "none", "none")]

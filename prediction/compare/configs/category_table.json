@@ -1,0 +1,14 @@
+{
+ "task": "tool_duration",
+ "kind": "table_duration",
+ "role": "baseline",
+ "grid": [
+  {
+   "levels": [
+    "cat"
+   ],
+   "strength": 320
+  }
+ ],
+ "notes": "The category-only table."
+}

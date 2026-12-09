@@ -16,7 +16,9 @@ import sys
 
 import orjson
 
-from analysis.replay.run_gate import BUDGET_QUANTILES, PROFILES, TRAIN_DAYS
+from analysis.replay.run_gate import BUDGET_QUANTILES, PROFILES, SPANS
+
+TRAIN_DAYS = SPANS["16weeks"][0]     # the chart scripts use the full trace
 from analysis.replay.sim import build_sessions, reply_time
 
 QUANTILES = (0.1, 0.25, 0.5, 0.75, 0.9, 0.99)

@@ -322,7 +322,9 @@ def write_csv(rows: list[dict], path: str) -> None:
 
 
 def main() -> None:
-    from analysis.replay.run_gate import PROFILES, TEST_DAYS, find_compress, load
+    from analysis.replay.run_gate import PROFILES, SPANS, find_compress, load
+
+    TEST_DAYS = SPANS["16weeks"][1]
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--compact", default="data/freeinference/compact")

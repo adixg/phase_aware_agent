@@ -1,0 +1,78 @@
+{
+ "model": "gbt_duration",
+ "task": "tool_duration",
+ "tuned_on": [
+  "2026-08-16",
+  "2026-08-22"
+ ],
+ "tried": [
+  {
+   "settings": {
+    "learning_rate": 0.05,
+    "max_leaf_nodes": 31,
+    "max_iter": 1000,
+    "min_samples_leaf": 100,
+    "l2_regularization": 1.0
+   },
+   "crps": 11.483087920918031
+  },
+  {
+   "settings": {
+    "learning_rate": 0.05,
+    "max_leaf_nodes": 63,
+    "max_iter": 1000,
+    "min_samples_leaf": 100,
+    "l2_regularization": 1.0
+   },
+   "crps": 11.528883547817593
+  },
+  {
+   "settings": {
+    "learning_rate": 0.05,
+    "max_leaf_nodes": 127,
+    "max_iter": 1000,
+    "min_samples_leaf": 100,
+    "l2_regularization": 1.0
+   },
+   "crps": 11.57662517943408
+  },
+  {
+   "settings": {
+    "learning_rate": 0.1,
+    "max_leaf_nodes": 31,
+    "max_iter": 1000,
+    "min_samples_leaf": 100,
+    "l2_regularization": 1.0
+   },
+   "crps": 11.572600902776713
+  },
+  {
+   "settings": {
+    "learning_rate": 0.1,
+    "max_leaf_nodes": 63,
+    "max_iter": 1000,
+    "min_samples_leaf": 100,
+    "l2_regularization": 1.0
+   },
+   "crps": 11.55233615491644
+  },
+  {
+   "settings": {
+    "learning_rate": 0.1,
+    "max_leaf_nodes": 127,
+    "max_iter": 1000,
+    "min_samples_leaf": 100,
+    "l2_regularization": 1.0
+   },
+   "crps": 11.681156898722428
+  }
+ ],
+ "chosen": {
+  "learning_rate": 0.05,
+  "max_leaf_nodes": 31,
+  "max_iter": 1000,
+  "min_samples_leaf": 100,
+  "l2_regularization": 1.0
+ },
+ "commit": "1eb2967"
+}
