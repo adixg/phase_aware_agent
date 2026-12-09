@@ -21,13 +21,17 @@ The report is `TODO: add report.pdf`.
 
 | # | Claim (report section) | Command | GPU? | Time |
 |---|---|---|---|---|
-| C1 | Deadline order (EDF) serves 5.7 sessions/h per L40S at 90% on time, 1.5x the best prior scheduler (LAS 3.8, CacheWise 3.6) and 3.4x vLLM's default (1.7) (§6.4, goodput figure) | `TODO: experiments/c1_ordering.sh` | no | TODO |
-| C2 | On real vLLM, EDF meets 99.0% of deadlines against 79.2% for CacheWise and 5.2% for FCFS; the simulator predicts all nine policies within 7.3 points (§6.2, Table 9, Figure 6) | `python scripts/compare_vllm_edf.py results/traces/pressure-741827*` | no (re-scores the shipped runs) | seconds |
-| C3 | Forecast-driven give-up gains up to 7.8 points only with near-perfect forecasts; the real rollout forecaster (sigma 1.77) is 1.8 / 1.4 points below EDF (§7, Figure 7) | `TODO: experiments/c3_forecast_error.sh` | no | TODO |
+| C1 | Deadline order (EDF) serves 5.7 sessions/h per L40S at 90% on time, 1.5x the best prior scheduler (LAS 3.8, CacheWise 3.6) and 3.4x vLLM's default (1.7) (§6.4, goodput figure) | `make c1` | no | 7.5 min |
+| C2 | On real vLLM, EDF meets 99.0% of deadlines against 79.2% for CacheWise and 5.2% for FCFS; the simulator predicts all nine policies within 7.3 points (§6.2, Table 9, Figure 6) | `make c2` | no (re-scores the shipped runs) | seconds |
+| C3 | Forecast-driven give-up gains up to 7.8 points only with near-perfect forecasts; the real rollout forecaster (sigma 1.77) is 1.8 / 1.4 points below EDF (§7, Figure 7) | `make c3` | no | 1 min |
 | C4 | Predictor gates: next tool +5.8% Brier, time left +7.5% CRPS over their baselines (§5.3, Table 4) | see [Predictors](#predictors) | no | TODO |
 | C5 | Oracle experiments: at load 1.1 with a 1M-token pool, oracle LLF gains 42.91 points over history-based LLF (`analysis/oracle_experiments/FINDINGS.md`) | see [Oracle experiments](#oracle-experiments) | no | ~1 min |
 
-Every figure can also be redrawn in seconds from the result files shipped in `results/` (TODO: `make figures`).
+Times are on a 20-core machine with the default 8 workers (peak 4.4 GB of RAM), after `make data` (about 2.5 minutes
+plus the download). `make quick` runs C1 and C3 on two days in under a minute. `make figures` redraws the report's
+scheduling figures in seconds from the results shipped in `results/sweeps/` (the copies in `figures/` are its output),
+and `make check` compares a rerun with them row by row: a full rerun of C1 and C3 on this branch matched every row
+exactly.
 
 ## Getting started (about 15 minutes)
 
@@ -38,15 +42,20 @@ needed except to rerun the real-vLLM experiments.
 git clone TODO-course-repo-url phase_aware_agent && cd phase_aware_agent
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt && pip install -e .
-python -m pytest tests                     # 311 tests, under a minute
-python scripts/compare_vllm_edf.py results/traces/pressure-741827*   # claim C2, prints Table 9
+make test                                  # 311 unit tests, under a minute
+make c2                                    # claim C2: prints Table 9
+make figures                               # the report's scheduling figures into figures/, from results/sweeps
+make data && make quick                    # the trace (once), then C1 and C3 on two days, checked against the report
 ```
 
 The last command prints, for each policy, the share of sessions on time on real vLLM next to the simulator's
 prediction; it should match Table 9 of the report exactly.
 
-TODO: `examples/` with ready-to-run demos (EDF against FCFS on one trace day, scoring the real-vLLM runs, the
-scheduler animation, a forecaster query).
+`make quick` ends with `experiments/compare.py`, which prints each policy's share of sessions on time and
+`largest difference 0.00 points (identical)` against the report's results.
+
+`examples/` has four small demos (EDF against FCFS on one trace day, the real-vLLM runs, an animation of the
+scheduler's rules, the forecaster's predictions); see `examples/README.md`.
 
 ## Data
 
@@ -56,9 +65,10 @@ The FreeInference agentic trace (Harvard MadSys, CC BY 4.0) is downloaded from H
 python -c "from huggingface_hub import snapshot_download as d; d('harvardMadsys/freeinference_agentic_trace', repo_type='dataset', revision='bb26cf72c9c20f2b05f765d88548156a74d3c253', local_dir='data/freeinference', allow_patterns=['release/*/manifest.json','release/*/traces/*'])"
 ```
 
-The simulator reads one compact file per release week and day, made by `analysis/replay/extract.py`
-(`release/WEEK/traces/DAY.jsonl.zst` to `compact/WEEK__DAY.json`). TODO: `experiments/prepare_data.sh` that runs it
-for every day, and the time it takes.
+`make data` (`experiments/prepare_data.sh`) downloads it if needed and reduces the 70 day files the experiments use
+(history May 17 - Jul 11, test Aug 23 - Sep 1) to the simulator's compact format with `analysis/replay/extract.py`,
+about 2.5 minutes and 2.2 GB of RAM after the download. It also unpacks the rollout forecaster's output for the test
+days from `results/forecasts/` (24 MB compressed, 96 MB unpacked), which C1 and C3 read.
 
 Splits, all in time order: history tables for the scheduling policies come from May 17 - Jul 11; the scheduling
 results replay Aug 23 - Sep 1; the real-vLLM runs replay Aug 16; Sep 2 - 5 is never used. The predictors' splits
@@ -68,10 +78,17 @@ are in §5.1 of the report.
 
 ### C1: deadline-aware ordering (simulator)
 
-TODO: the sweep behind the load curves and the goodput figure (9 policies, loads 0.3 - 1.3, with and without a
-CPU tier, Aug 23 - Sep 1, L40S step engine, 458K-token KV pool, deadline 4x), its runtime and RAM, and a quick mode.
+`make c1` (`experiments/c1_ordering.sh`) runs every policy at offered loads 0.3 - 1.3 with and without a CPU tier
+on Aug 23 - Sep 1 (L40S step engine, 458K-token KV pool, deadline 4x; 1,080 runs), then the burstiness sweep at load
+0.9 (bursts 1 - 16), the sessions per hour of each load and the inter-arrival CV of each burst level, into
+`results/rerun/`. `make rerun-figures` draws the figures from it and `make check` compares it with `results/sweeps/`.
+Set `WORKERS` to fewer than 8 on machines with less than 16 GB of RAM.
 
-Spot check, about a minute on 12 cores: EDF, FCFS and CacheWise at load 0.9 on the test days, with and without a
+One difference from the shipped results is expected: the report's burstiness sweep covered six policies, the rerun
+covers all nine, so the load figure's caption sentence on burstiness reads "at most 4 points" instead of 3 (LAS moves
+by 4.0 points and falls just below CacheWise at burst 16).
+
+The same check by hand, about a minute: EDF, FCFS and CacheWise at load 0.9 on the test days, with and without a
 CPU tier.
 
 ```bash
@@ -103,8 +120,13 @@ The step-engine cost model is fitted from `scripts/step_profile.sbatch` (vLLM st
 
 ### C3: how accurate the forecasts must be
 
-TODO: the forecast-error sweep (synthetic error sigma 0 - 1.6, and the rollout forecaster), its runtime, and the
-rollout forecasts it reads (`data/herfc/rollout.jsonl`, 144 MB): where to download them or how to regenerate them.
+`make c3` (`experiments/c3_forecast_error.sh`) runs EDF with give-up and backfill at load 0.9, with and without a
+CPU tier, fed perfect forecasts, synthetic forecasts with log-scale error sigma 0.3 - 1.6, the rollout forecaster
+(the diamonds of Figure 7) and the rollout forecaster recalibrated on Aug 16 - 22, with plain EDF for reference.
+Expected gains over EDF (no CPU tier / CPU tier): perfect +7.8 / +1.2, rollout -1.8 / -1.4.
+
+The rollout forecasts are shipped for the test days in `results/forecasts/`; they were produced by
+`scripts/her_forecasters_export.py` from the prediction track's tables (P1, P2, P3; §5).
 
 ### Predictors
 

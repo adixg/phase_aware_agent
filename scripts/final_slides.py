@@ -5,14 +5,17 @@
   slide2_predictor_accuracy.png   what forecast accuracy buys: gain over EDF vs forecast error (sigma)
   slide3_goodput.png        sessions per hour each scheduler serves at 90% on time (with a CPU tier)
 
-    ~/.venvs/viz/bin/python scripts/final_slides.py OUTDIR
+    python scripts/final_slides.py [--results results/sweeps] [--out figures]
+
+--results is the folder of sweep results: results/sweeps/ holds the ones behind the report; the experiments/
+scripts write a rerun to results/rerun/, which this draws the same way.
 """
 
 from __future__ import annotations
 
+import argparse
 import collections
 import json
-import sys
 from pathlib import Path
 
 import matplotlib
@@ -20,7 +23,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-V2, FIN = Path("data/slides/v2"), Path("data/slides/final")
+V2 = FIN = Path("results/sweeps")                    # set by --results
 INK, MUT, GRID = "#151515", "#5f5f5f", "#e6e6e6"
 POL = [  # run name, label, colour, width; ours last so they draw on top
     ("FCFS + LRU (vLLM)", "vLLM default (FCFS)", "#7b8794", 2.0),
@@ -80,6 +83,8 @@ def head(fig, title, sub):
 
 def burst_note():
     """How much burstier arrivals move each policy (with a CPU tier), from the burstiness sweep."""
+    if not (V2 / "fi_burst.jsonl").exists() or not (V2 / "cv.json").exists():
+        return ""
     rows = load_rows(V2 / "fi_burst.jsonl", V2 / "s_fi_burst.jsonl")
     d = pooled(rows, lambda r: (r["scheduler"], r["burst"]) if r["tier"] == TIERS[0][0] else None)
     shifts = [max(d[(n, b)] for b in (1.0, 16.0)) - min(d[(n, b)] for b in (1.0, 16.0))
@@ -125,6 +130,8 @@ def slide2(out):
     rows = load_rows(FIN / "fi_sigma.jsonl")
     d = pooled(rows, lambda r: (r["tier"], r["scheduler"]))
     rr = load_rows(FIN / "r_fi_load.jsonl")             # the rollout predictor at the same point (load 0.9, smooth)
+    if not rr:                                           # a rerun: the rollout forecaster's rows are in the sigma sweep
+        rr = [r for r in rows if r["scheduler"] == MINE]
     roll = pooled(rr, lambda r: r["tier"] if r["load"] == 0.9 and r["burst"] == 1.0 else None)
     sig = [(0.0, "My EDF (give-up + backfill), perfect forecasts"), (0.3, "My EDF (give-up + backfill), sigma 0.3"),
            (0.6, "My EDF (give-up + backfill), sigma 0.6"), (1.0, "My EDF (give-up + backfill), sigma 1"),
@@ -203,7 +210,13 @@ def slide3(out):
 
 
 def main():
-    out = Path(sys.argv[1] if len(sys.argv) > 1 else "data/slides/final/fig")
+    global V2, FIN
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--results", default="results/sweeps", help="folder of sweep results")
+    ap.add_argument("--out", default="figures", help="folder for the PNGs")
+    args = ap.parse_args()
+    V2 = FIN = Path(args.results)
+    out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     style()
     slide1(out / "slide1_offered_load.png")
