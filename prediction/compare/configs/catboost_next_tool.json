@@ -1,0 +1,28 @@
+{
+  "task": "next_tool",
+  "kind": "catboost_next_tool",
+  "role": "challenger",
+  "grid": [
+    {
+      "depth": 6,
+      "iterations": 220,
+      "learning_rate": 0.15,
+      "thread_count": 5,
+      "random_seed": 0,
+      "one_hot_max_size": 32,
+      "max_ctr_complexity": 1,
+      "border_count": 32
+    },
+    {
+      "depth": 8,
+      "iterations": 220,
+      "learning_rate": 0.15,
+      "thread_count": 5,
+      "random_seed": 0,
+      "one_hot_max_size": 32,
+      "max_ctr_complexity": 1,
+      "border_count": 32
+    }
+  ],
+  "notes": "Native categoricals, one-hot for small vocabularies and training-only categorical target statistics otherwise. Numeric NaN stays missing."
+}

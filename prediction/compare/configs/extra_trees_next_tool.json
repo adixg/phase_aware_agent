@@ -1,0 +1,24 @@
+{
+  "task": "next_tool",
+  "kind": "extra_trees_next_tool",
+  "role": "challenger",
+  "grid": [
+    {
+      "max_depth": 16,
+      "n_estimators": 96,
+      "min_samples_leaf": 24,
+      "max_features": 0.5,
+      "n_jobs": 5,
+      "random_state": 0
+    },
+    {
+      "max_depth": 24,
+      "n_estimators": 96,
+      "min_samples_leaf": 24,
+      "max_features": 0.5,
+      "n_jobs": 5,
+      "random_state": 0
+    }
+  ],
+  "notes": "Fit-vocabulary one-hot encoding, unseen categories all zero. Numeric missingness indicators with zero filling."
+}

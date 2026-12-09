@@ -1,0 +1,60 @@
+{
+  "model": "lightgbm_next_tool",
+  "task": "next_tool",
+  "role": "challenger",
+  "commit": "aa0170f",
+  "fit_on": [
+    "2026-05-17",
+    "2026-08-15"
+  ],
+  "fit_rows": 704880,
+  "versions": {
+    "catboost": "1.2.10",
+    "lightgbm": "4.7.0",
+    "scikit-learn": "1.7.2",
+    "numpy": "2.2.6",
+    "scipy": "1.15.3",
+    "pandas": "2.3.3",
+    "python": "3.10.21",
+    "platform": "macOS-15.6.1-arm64-arm-64bit"
+  },
+  "tuned_on": [
+    "2026-08-16",
+    "2026-08-22"
+  ],
+  "tried": [
+    {
+      "settings": {
+        "num_leaves": 31,
+        "n_estimators": 240,
+        "learning_rate": 0.1,
+        "min_child_samples": 100,
+        "n_jobs": 5,
+        "random_state": 0,
+        "max_bin": 63
+      },
+      "brier": 0.7034408371413208
+    },
+    {
+      "settings": {
+        "num_leaves": 63,
+        "n_estimators": 240,
+        "learning_rate": 0.1,
+        "min_child_samples": 100,
+        "n_jobs": 5,
+        "random_state": 0,
+        "max_bin": 63
+      },
+      "brier": 0.7033089266888795
+    }
+  ],
+  "chosen": {
+    "num_leaves": 63,
+    "n_estimators": 240,
+    "learning_rate": 0.1,
+    "min_child_samples": 100,
+    "n_jobs": 5,
+    "random_state": 0,
+    "max_bin": 63
+  }
+}
