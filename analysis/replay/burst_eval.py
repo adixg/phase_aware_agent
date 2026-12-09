@@ -76,6 +76,9 @@ SCHEDULERS["EDF + backfill"] = dict(policy="edf", backfill=True)
 # "Your EDF": EDF + give-up (P(finish) < 1%) + backfill; with Mallika's forecaster (--pred-table), with forecasts at its
 # measured error (sigma 1.6, for traces without the forecaster), or with perfect forecasts
 SCHEDULERS["My EDF (give-up + backfill)"] = dict(policy="edf_giveup_pred", real_forecast=True, pred_quantile=0.01, backfill=True)
+for _k, _f in (("2%", 0.51), ("1%", 0.265), ("0.5%", 0.14)):   # factors fitted on Aug 16-22: wrongful give-ups -> _k
+    SCHEDULERS[f"My EDF (give-up + backfill), recalibrated {_k}"] = dict(policy="edf_giveup_pred", real_forecast=True,
+                                                                      pred_quantile=0.01, pred_shrink=_f, backfill=True)
 SCHEDULERS["My EDF (give-up + backfill), sigma 1.6"] = dict(policy="edf_giveup_pred", pred_error=1.6, pred_quantile=0.01, backfill=True)
 SCHEDULERS["My EDF (give-up + backfill), perfect forecasts"] = dict(policy="edf_giveup_oracle", backfill=True)
 for _err in (0.3, 0.6, 1.0):   # the sigma sweep for "Your EDF" (1.6 is above)

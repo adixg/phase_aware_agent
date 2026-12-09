@@ -426,6 +426,8 @@ class Config:
     # remaining time; the quantile is pred_quantile on a lognormal through p10/p50/p90, the stated sigma
     # ln(p90/p10) / 2.563. A request it has no forecast for is never given up on.
     pred_table: dict | None = None
+    pred_shrink: float = 1.0         # pred_table {probability: quantile}: scale the quantile by this (< 1 recalibrates an
+                                     # overconfident forecaster, so give-up acts only when the turn is surely late)
     prefill_order: str = "arrival"   # step engine: which prompts fill a step's token budget first (arrival | deadline)
     # Backfilling: when the first call in line does not fit in memory, start a later one (in the policy's order) that
     # fits in the free memory as it is (it evicts nothing), and whose expected time leaves the first call its slack:
@@ -771,7 +773,7 @@ class Simulator:
                 else:
                     lo, hi = ps[k - 1], ps[k]
                     q = qs[lo] + (qs[hi] - qs[lo]) * (p - lo) / (hi - lo)
-                return truth * max(0.0, q) / actual
+                return truth * max(0.0, q) * cfg.pred_shrink / actual
             if f is None or not f[0] or not f[1] or not f[3] or f[0] <= 0:
                 self.pred_missing += 1
                 return 0.0
