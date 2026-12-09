@@ -1,0 +1,41 @@
+{
+ "model": "lightgbm_time_left",
+ "task": "time_left",
+ "tuned_on": [
+  "2026-08-16",
+  "2026-08-22"
+ ],
+ "tried": [
+  {
+   "settings": {
+    "num_leaves": 7,
+    "min_child_samples": 150,
+    "iterations": 110
+   },
+   "crps": 2596.3268162546015
+  },
+  {
+   "settings": {
+    "num_leaves": 15,
+    "min_child_samples": 100,
+    "iterations": 160
+   },
+   "crps": 2579.3008217872903
+  },
+  {
+   "settings": {
+    "num_leaves": 7,
+    "min_child_samples": 150,
+    "iterations": 110,
+    "log_target": false
+   },
+   "crps": 2599.323820501476
+  }
+ ],
+ "chosen": {
+  "num_leaves": 15,
+  "min_child_samples": 100,
+  "iterations": 160
+ },
+ "commit": "3260401"
+}

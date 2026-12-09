@@ -1,0 +1,24 @@
+{
+  "task": "time_left",
+  "kind": "catboost_time_left",
+  "role": "challenger",
+  "grid": [
+    {
+      "depth": 4,
+      "iterations": 140,
+      "one_hot_max_size": 32
+    },
+    {
+      "depth": 6,
+      "iterations": 200,
+      "one_hot_max_size": 32
+    },
+    {
+      "depth": 4,
+      "iterations": 140,
+      "one_hot_max_size": 32,
+      "log_target": false
+    }
+  ],
+  "notes": "Frozen 19-quantile grid, monotone rearrangement and 200 interpolated points. Log1p unless log_target is false."
+}

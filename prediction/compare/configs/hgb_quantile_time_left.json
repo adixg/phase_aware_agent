@@ -1,0 +1,18 @@
+{
+  "task": "time_left",
+  "kind": "hgb_quantile_time_left",
+  "role": "challenger",
+  "grid": [
+    {
+      "max_leaf_nodes": 7,
+      "min_samples_leaf": 150,
+      "iterations": 100
+    },
+    {
+      "max_leaf_nodes": 15,
+      "min_samples_leaf": 100,
+      "iterations": 150
+    }
+  ],
+  "notes": "Frozen 19-quantile grid, monotone rearrangement and 200 interpolated points. Log1p unless log_target is false."
+}

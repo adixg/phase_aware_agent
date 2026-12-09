@@ -1,0 +1,41 @@
+{
+ "model": "catboost_time_left",
+ "task": "time_left",
+ "role": "challenger",
+ "settings": {
+  "depth": 4,
+  "iterations": 140,
+  "one_hot_max_size": 32
+ },
+ "validated_on": [
+  "2026-08-23",
+  "2026-09-01"
+ ],
+ "commit": "3260401",
+ "summary": {
+  "rows": 6843,
+  "primary": 3104.783241472972,
+  "crps": 3104.783241472972,
+  "ae_median": 3755.3353444014674,
+  "below_p10": 0.10960105217010083,
+  "below_p50": 0.4970042379073506,
+  "below_p90": 0.8645330995177554
+ },
+ "vs_baseline": {
+  "against": "turn_index_table",
+  "reduction": 0.09737775276657981,
+  "ci": [
+   0.0745560340843996,
+   0.12166375052336839
+  ]
+ },
+ "vs_reference": {
+  "against": "table_time_left",
+  "reduction": 0.041733820993943405,
+  "ci": [
+   0.022522710922933925,
+   0.06240333899429378
+  ]
+ },
+ "rows_file": "data/freeinference/compare/time_left/catboost_time_left.csv"
+}
