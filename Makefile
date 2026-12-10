@@ -2,7 +2,7 @@
 PYTHON ?= python
 export PYTHON
 
-.PHONY: help test figures data c1 c3 quick rerun-figures check c2
+.PHONY: help test figures data c1 c3 quick rerun-figures check c2 predictors oracle
 
 help:
 	@echo "make test           unit tests (under a minute)"
@@ -13,6 +13,8 @@ help:
 	@echo "make c1 / make c3   the full sweeps behind claims C1 and C3 (see README for times)"
 	@echo "make rerun-figures  draw the figures from a full rerun (results/rerun)"
 	@echo "make check          compare a full rerun with the report's results"
+	@echo "make predictors     claim C4: the predictor gates of Table 4 (about 15 min)"
+	@echo "make oracle         claim C5: the oracle experiments (about 3 min)"
 
 test:
 	$(PYTHON) -m pytest -q tests
@@ -42,3 +44,9 @@ rerun-figures:
 
 check:
 	$(PYTHON) experiments/compare.py results/rerun
+
+predictors:
+	bash experiments/c4_predictors.sh
+
+oracle:
+	bash experiments/c5_oracle.sh
