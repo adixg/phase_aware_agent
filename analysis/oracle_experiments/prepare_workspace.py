@@ -12,6 +12,8 @@ REPO = PACKAGE.parents[1]
 REPLAY_COMMIT = "a3dbeae41b7dac6c06f3fe1863ad1300e348f405"
 REPLAY_FILES = (
     "analysis/__init__.py",
+    "analysis/metrics.py",   # imported by analysis/__init__.py at this commit
+    "analysis/traces.py",    # likewise
     "analysis/replay/__init__.py",
     "analysis/replay/extract.py",
     "analysis/replay/run_gate.py",
