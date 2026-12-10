@@ -24,7 +24,7 @@ The report is `TODO: add report.pdf`.
 | C1 | Deadline order (EDF) serves 5.7 sessions/h per L40S at 90% on time, 1.5x the best prior scheduler (LAS 3.8, CacheWise 3.6) and 3.4x vLLM's default (1.7) (§6.4, goodput figure) | `make c1` | no | 7.5 min |
 | C2 | On real vLLM, EDF meets 99.0% of deadlines against 79.2% for CacheWise and 5.2% for FCFS; the simulator predicts all nine policies within 7.3 points (§6.2, Table 9, Figure 6) | `make c2` | no (re-scores the shipped runs) | seconds |
 | C3 | Forecast-driven give-up gains up to 7.8 points only with near-perfect forecasts; the real rollout forecaster (sigma 1.77) is 1.8 / 1.4 points below EDF (§7, Figure 7) | `make c3` | no | 1 min |
-| C4 | Predictor gates: next tool +5.8% Brier, time left +7.5% CRPS over their baselines (§5.3, Table 4) | `make predictors` | no | ~15 min, 8.5 GB |
+| C4 | Predictor gates: next tool +5.8% Brier, time left +7.5% CRPS over their baselines (§5.3, Table 4) | `make predictors` | no | ~20 min, 13 GB |
 | C5 | Oracle experiments: at load 1.1 with a 1M-token pool, oracle LLF gains 42.91 points over history-based LLF (`analysis/oracle_experiments/FINDINGS.md`) | `make oracle` | no | ~3 min |
 
 Times are on a 20-core machine with the default 8 workers (peak 4.4 GB of RAM), after `make data` (about 2.5 minutes
@@ -141,10 +141,13 @@ Expected, as in Table 4:
 | P2 round duration | chain cat, samecat, prevdur; strength 20 | +4.9% CRPS (95% CI +4.1, +6.1), fail (bar 5%) |
 | P3 time left | chain histpath, harness; strength 20 | +7.5% CRPS (95% CI +4.5, +10.0), pass |
 
+The combined forecast (Table 4's last row) gives +5.0% CRPS over the history baseline (95% CI -0.9, +10.2), fail;
+P3 alone gives +5.0% (-0.8, +10.2) and adding P1 and P2 changes it by -0.0%, as in §5.3. It peaks at about 12 - 13 GB
+of RAM (11.7 GB measured on the tuning week, whose models fit on less data), so the script runs it only when at least
+14 GB is free; on a 16 GB machine, close other programs first.
+
 `--validate` reads the validation week once per checkout by design (it leaves a marker under
-`data/freeinference/`), so run it from a fresh clone. The combined forecast (Table 4's last row,
-`python -m analysis.dag.combined_eval --week validation --workers 1`) needs more than 12 GB of RAM and did not fit on
-our 16 GB test machine; run it on a larger one. The model comparison (Tables 5 - 7) is printed by
+`data/freeinference/`), so run it from a fresh clone. The model comparison (Tables 5 - 7) is printed by
 `python -m prediction.compare.run --leaderboard` from the validated results in `prediction/compare/results/`; each
 challenger's `--tune` and `--validate` are described in `prediction/compare/README.md` and
 `prediction/compare/ADDITIONAL_BENCHMARK.md`.
