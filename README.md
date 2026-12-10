@@ -192,7 +192,7 @@ also writes the trace's Sep 2 - 5 split to `data/`; no experiment reads it.
 | `experiments/gradient_boosting/` | the XGBoost next-tool predictor experiment (its own README and environment) |
 | `presentation-analysis/` | the additional next-tool and time-left model comparisons shown in the final presentation |
 | `results/summary/` | outputs of the earlier slot-engine sweeps (Tables 11, 12, 14) and the turn-forecast export |
-| `logs/` | SLURM and vLLM logs of the PACE runs, one pair per job id (`results/traces/` holds each run's data) |
+| `logs/` | SLURM and vLLM logs of the PACE jobs the report cites (validation runs 7290466 and 7290468, step profiles 7408418, 7411327 and 7411329, policy runs 7418270 - 7418278); `results/traces/` holds each run's data |
 | `notebooks/` | a notebook for the deadline-gate tables |
 | `legacy/` | the first project phase: a RAG agent and its tracing harness, not used by the report |
 
