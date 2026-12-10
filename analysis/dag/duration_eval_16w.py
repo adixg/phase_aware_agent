@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import gc
 import gzip
 import json
 import os
@@ -171,6 +172,7 @@ def tune():
         res = gate(DurationForecaster(fit, MODEL_CHAINS[chain], strength), base, tune_rows, draws=0)
         results.append((res["reduction"], chain, strength))
         print(f"  {chain}/{strength:<3} {MODEL_CHAINS[chain]!s:36} reduction {100 * res['reduction']:+.1f}%", flush=True)
+        gc.collect()   # each forecaster's caches form reference cycles: free them before the next (12 GB -> 8 GB peak)
     r, chain, strength = max(results)
     json.dump({"chain": chain, "levels": MODEL_CHAINS[chain], "strength": strength, "baseline_strength": s0,
                "tune_reduction": r}, open(os.path.join(OUT, "frozen.json"), "w"), indent=1)
