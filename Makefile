@@ -13,7 +13,7 @@ help:
 	@echo "make c1 / make c3   the full sweeps behind claims C1 and C3 (see README for times)"
 	@echo "make rerun-figures  draw the figures from a full rerun (results/rerun)"
 	@echo "make check          compare a full rerun with the report's results"
-	@echo "make predictors     claim C4: the predictor gates of Table 4 (about 20 min, 13 GB)"
+	@echo "make predictors     claim C4: the predictor gates of Table 4 (about 15 min, 14 GB)"
 	@echo "make oracle         claim C5: the oracle experiments (about 3 min)"
 
 test:

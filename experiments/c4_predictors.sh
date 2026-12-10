@@ -2,7 +2,7 @@
 # Claim C4: the predictor gates of Table 4 (report §5.3), from the trace, under the pre-registered protocol of
 # analysis/dag/README.md: each predictor is tuned on Aug 9 - 15 (fit May 17 - Aug 8), then refitted on May 17 - Aug 15
 # and scored once on the validation week Aug 16 - 22. --validate refuses a second read in the same checkout (it
-# leaves a marker under data/freeinference/); a fresh clone can run it once. About 20 minutes; the duration tuning
+# leaves a marker under data/freeinference/); a fresh clone can run it once. About 15 minutes; the duration tuning
 # peaks near 8.5 GB of RAM and the combined forecast near 12 - 13 GB.
 source "$(dirname "$0")/common.sh"
 ls data/freeinference/release/*/traces/*.jsonl.zst >/dev/null 2>&1 || { echo "run experiments/prepare_data.sh first" >&2; exit 1; }
