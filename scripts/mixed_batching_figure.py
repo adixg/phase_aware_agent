@@ -1,7 +1,7 @@
 """A figure of vLLM's mixed batching (chunked prefill) with the step times of the fitted L40S profile: four requests
 decode while a 6K-token prompt arrives; its chunks share the steps, and every decoder's step stretches.
 
-    ~/.venvs/viz/bin/python scripts/mixed_batching_figure.py OUT.png
+    python scripts/mixed_batching_figure.py OUT.png
 """
 
 from __future__ import annotations

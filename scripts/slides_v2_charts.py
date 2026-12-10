@@ -5,7 +5,7 @@
   3  a busy window: arrivals per minute, and the ready queue under each policy
   4  CDF of normalized completion time R = (C - a) / (D - a); its value at R = 1 is the attainment
 
-    ~/.venvs/viz/bin/python scripts/slides_v2_charts.py OUTDIR
+    python scripts/slides_v2_charts.py OUTDIR
 """
 
 from __future__ import annotations

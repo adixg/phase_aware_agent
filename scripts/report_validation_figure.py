@@ -3,7 +3,7 @@
     slot engine and the fitted step engine; (b) sessions on time for each policy run on real vLLM (jobs 7418270-78,
     scored by scripts/compare_vllm_edf.py) against the step engine's prediction (scripts/predict_vllm_policies.py).
 
-    ~/.venvs/viz/bin/python scripts/report_validation_figure.py OUT.png
+    python scripts/report_validation_figure.py OUT.png
 """
 import sys
 

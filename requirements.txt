@@ -1,4 +1,4 @@
-# Versions the artifact was tested with (Python 3.14 on Linux). Python >= 3.10 is supported.
+# Versions the artifact was tested with (Python 3.14 on Linux). These pins need Python 3.12 or newer.
 # Scheduling results (simulator, sweeps, figures):
 numpy==2.5.5
 orjson==3.13.0

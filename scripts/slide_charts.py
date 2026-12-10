@@ -1,6 +1,6 @@
 """Charts for the slides, from the step-engine sweeps (data/slides/run.sh) and the forecaster exports (data/herfc).
 
-    ~/.venvs/viz/bin/python scripts/slide_charts.py OUTDIR
+    python scripts/slide_charts.py OUTDIR
 
 Writes OUTDIR/*.png (1600 x 900): % on time vs load and vs deadline strictness for each trace, % on time vs forecast
 error, the forecasters' accuracy, and the simulator against real vLLM.

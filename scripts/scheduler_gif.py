@@ -11,7 +11,7 @@ KV pool and a 50K-token CPU tier. The toy follows the replay simulator's rules:
 
 Costs are illustrative (prefill 10K tokens/s, CPU reload 60K tokens/s, 0.6 s to write an answer), not fitted.
 
-    ~/.venvs/viz/bin/python scripts/scheduler_gif.py OUT.gif
+    python scripts/scheduler_gif.py OUT.gif
 """
 
 from __future__ import annotations

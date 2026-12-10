@@ -2,7 +2,7 @@
 (8 running requests, its 457,824-token KV pool, a CPU tier of 3.2x), scheduled by EDF + LRU, over the busiest
 --minutes of one day. Every frame is the simulator's own state at that moment; the decision log is its own trace.
 
-    PYTHONPATH=. ~/.venvs/viz/bin/python scripts/scheduler_gif_real.py OUT.gif [--day 2026-08-26]
+    PYTHONPATH=. python scripts/scheduler_gif_real.py OUT.gif [--day 2026-08-26]
 
 Needs Pillow and the replay's dependencies (numpy, orjson) in one environment.
 """
