@@ -1,8 +1,0 @@
-# Next-tool prediction on matched requests
-
-- **GBT led the comparison** with Brier **0.70240**, Top-1 **46.19%**, and Top-3 **72.92%**. It reduced Brier by **8.77%** versus the historical previous-tool baseline.
-- **LightGBM was the strongest new model by Brier** at **0.70453**, followed by CatBoost at **0.70473** and ExtraTrees at **0.71150**. Their absolute Brier gaps above published GBT were **0.00213**, **0.00233**, and **0.00910**.
-- **The additional model families yielded no improvement over GBT.** The paired session-bootstrap 95% intervals for relative Brier improvement versus reconstructed GBT were **−0.48% to −0.13%** for LightGBM, **−0.54% to −0.12%** for CatBoost, and **−1.60% to −0.96%** for ExtraTrees.
-- **This is exploratory.** The team had already viewed Aug 23–Sep 1. The extension matched keys, labels, and decision steps for **24,864 requests across 1,978 sessions** against archived reconstructions. Differences in feature preprocessing and training limit algorithm-level conclusions. XGBoost refit through Aug 15, and the other models refit through Aug 22. Sep 2–5 remained held out.
-
-The CSV reports full-precision published figures for the five established models and single-run validation figures for the three new models. The original shared-model prediction files were unavailable for direct row-level comparison. The slide keeps the four original model rows and appends the new models, with published figures replacing the earlier reconstructed figures for those rows. Relative Brier improvement uses the historical baseline and weights the four step-specific reductions equally. [Exact metrics](next_tool_additional_model_comparison.csv) · [Benchmark protocol and provenance](../prediction/compare/ADDITIONAL_BENCHMARK.md)
