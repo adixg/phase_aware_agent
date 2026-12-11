@@ -416,6 +416,37 @@ def round_times(tr: Trace) -> None:
                                 "distribution of all round times (share longer than x, log-log).")
 
 
+def round_time_box(tr: Trace) -> None:
+    """Figure 12's data as horizontal box plots: one row per tool, ordered by median, on one log axis."""
+    cats = sorted((c for c in tr.round_by_cat if len(tr.round_by_cat[c]) >= 200), key=lambda c: np.median(tr.round_by_cat[c]))
+    data = [np.maximum(np.array(tr.round_by_cat[c]), 0.01) for c in cats]   # a 0 s round sits at 10 ms on the log axis
+    fig, ax = plt.subplots(figsize=(11, 0.36 * len(cats) + 1.6))
+    for i, v in enumerate(data, 1):                    # flat: thin line 5-95%, thick line 25-75%, dot at the median
+        p5, p25, p50, p75, p95 = np.percentile(v, [5, 25, 50, 75, 95])
+        ax.plot([p5, p95], [i, i], color=SERIES[0], lw=1.3, alpha=0.7, solid_capstyle="butt")
+        ax.plot([p25, p75], [i, i], color=SERIES[0], lw=6, solid_capstyle="round")
+        ax.plot(p50, i, "o", color=SURFACE, mec=INK, mew=1.6, ms=7, zorder=3)
+    ax.set_ylim(0.4, len(cats) + 0.6)
+    ax.set_yticks(range(1, len(cats) + 1), cats)
+    ax.set_xscale("log")
+    ticks = [0.1, 1, 10, 60, 600, 3600]
+    ax.set_xticks(ticks, ["0.1 s", "1 s", "10 s", "1 min", "10 min", "1 h"])
+    ax.set_xlim(0.05, 3600 * 3)
+    ax.grid(axis="y", visible=False)
+    out = []
+    for i, (c, v) in enumerate(zip(cats, data), 1):
+        p = np.percentile(v, [5, 25, 50, 75, 95])
+        ax.text(3600 * 2.6, i, f"{p[2]:.1f} s   n={len(v):,}", va="center", ha="right", fontsize=9, color=INK2)
+        out.append([c, len(v), *np.round(p, 3)])
+    ax.set_xlabel("round time (log scale)")
+    ax.set_title("Tool round time by tool")
+    footer(fig, "Ordered by median (printed at right with the number of rounds); rounds beyond 5-95% not drawn. A round is labelled "
+                "by its first tool, and all tools of a round\nshare one time (6% of rounds call several). Same data as figure 12; "
+                "the longest rounds (up to days) lie past the 95% line.", y=-0.02)
+    table("13_round_time_box", ["category", "rounds", "p5_s", "p25_s", "p50_s", "p75_s", "p95_s"], out)
+    save(fig, "13_round_time_box", "Round time per tool category, ordered by median.")
+
+
 def round_time_by_tool(tr: Trace) -> None:
     """The full distribution of round time for each tool category: small multiples on one log axis."""
     cats = sorted((c for c in tr.round_by_cat if len(tr.round_by_cat[c]) >= 200), key=lambda c: np.median(tr.round_by_cat[c]))
@@ -627,7 +658,7 @@ def main():
     tr = load()
     print(f"  {len(tr.days)} days, {len(tr.sess):,} sessions, {len(tr.starts):,} requests", flush=True)
     for f in (requests_over_time, hour_weekday, one_week, tool_mix, tool_by_harness, round_times, session_shape,
-              tokens, time_split, mix, requests_per_hour, round_time_by_tool):
+              tokens, time_split, mix, requests_per_hour, round_time_by_tool, round_time_box):
         f(tr)
     readme(tr)
     print(f"wrote {OUT}")
