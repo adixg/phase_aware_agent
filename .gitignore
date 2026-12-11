@@ -6,9 +6,6 @@ results/*
 !results/summary/
 !results/sweeps/
 !results/forecasts/
-legacy/scripts/probe/logs/
-legacy/scripts/probe/results/
-legacy/scripts/probe/.probe-state/
 .DS_Store
 data/
 .pytest_cache/
