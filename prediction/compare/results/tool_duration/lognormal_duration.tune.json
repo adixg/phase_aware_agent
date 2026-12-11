@@ -1,0 +1,80 @@
+{
+ "model": "lognormal_duration",
+ "task": "tool_duration",
+ "tuned_on": [
+  "2026-08-16",
+  "2026-08-22"
+ ],
+ "tried": [
+  {
+   "settings": {
+    "alpha": 1.0,
+    "hetero": false,
+    "features": "main"
+   },
+   "crps": 12.63782621964329
+  },
+  {
+   "settings": {
+    "alpha": 1.0,
+    "hetero": false,
+    "features": "pairs"
+   },
+   "crps": 12.5654105553288
+  },
+  {
+   "settings": {
+    "alpha": 1.0,
+    "hetero": true,
+    "features": "main"
+   },
+   "crps": 13.694793575282219
+  },
+  {
+   "settings": {
+    "alpha": 1.0,
+    "hetero": true,
+    "features": "pairs"
+   },
+   "crps": 13.259765693255767
+  },
+  {
+   "settings": {
+    "alpha": 100.0,
+    "hetero": false,
+    "features": "main"
+   },
+   "crps": 12.616264649672175
+  },
+  {
+   "settings": {
+    "alpha": 100.0,
+    "hetero": false,
+    "features": "pairs"
+   },
+   "crps": 12.567084289985745
+  },
+  {
+   "settings": {
+    "alpha": 100.0,
+    "hetero": true,
+    "features": "main"
+   },
+   "crps": 13.609646406661977
+  },
+  {
+   "settings": {
+    "alpha": 100.0,
+    "hetero": true,
+    "features": "pairs"
+   },
+   "crps": 13.239010146614174
+  }
+ ],
+ "chosen": {
+  "alpha": 1.0,
+  "hetero": false,
+  "features": "pairs"
+ },
+ "commit": "f345def"
+}

@@ -1,0 +1,45 @@
+{
+ "model": "softmax_duration",
+ "task": "tool_duration",
+ "role": "challenger",
+ "settings": {
+  "C": 10.0,
+  "features": "pairs",
+  "max_iter": 1000
+ },
+ "validated_on": [
+  "2026-08-23",
+  "2026-09-01"
+ ],
+ "commit": "c69cdd8",
+ "summary": {
+  "rows": 34851,
+  "primary": 12.007331371718033,
+  "crps": 12.007331371718033,
+  "ae_median": 13.739510151297953,
+  "below_p10": 0.07494763421422627,
+  "below_p50": 0.4559696995782044,
+  "below_p90": 0.9107629623253278
+ },
+ "scored_alongside": {
+  "category_table": 13.021875603925958,
+  "table_duration": 12.406370302549254
+ },
+ "vs_baseline": {
+  "against": "category_table",
+  "reduction": 0.07706692693735365,
+  "ci": [
+   0.05773215016702493,
+   0.0990965117337031
+  ]
+ },
+ "vs_reference": {
+  "against": "table_duration",
+  "reduction": 0.03124504542179163,
+  "ci": [
+   0.012185211031960519,
+   0.05101339902744264
+  ]
+ },
+ "rows_file": "data/freeinference/compare/tool_duration/softmax_duration.csv"
+}

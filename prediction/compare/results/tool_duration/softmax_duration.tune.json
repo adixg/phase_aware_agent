@@ -1,0 +1,64 @@
+{
+ "model": "softmax_duration",
+ "task": "tool_duration",
+ "tuned_on": [
+  "2026-08-16",
+  "2026-08-22"
+ ],
+ "tried": [
+  {
+   "settings": {
+    "C": 0.1,
+    "features": "main",
+    "max_iter": 1000
+   },
+   "crps": 12.184165624273431
+  },
+  {
+   "settings": {
+    "C": 1.0,
+    "features": "main",
+    "max_iter": 1000
+   },
+   "crps": 12.150158095489227
+  },
+  {
+   "settings": {
+    "C": 10.0,
+    "features": "main",
+    "max_iter": 1000
+   },
+   "crps": 12.149608440708262
+  },
+  {
+   "settings": {
+    "C": 0.1,
+    "features": "pairs",
+    "max_iter": 1000
+   },
+   "crps": 12.023842983755799
+  },
+  {
+   "settings": {
+    "C": 1.0,
+    "features": "pairs",
+    "max_iter": 1000
+   },
+   "crps": 11.954841654699878
+  },
+  {
+   "settings": {
+    "C": 10.0,
+    "features": "pairs",
+    "max_iter": 1000
+   },
+   "crps": 11.9518171116951
+  }
+ ],
+ "chosen": {
+  "C": 10.0,
+  "features": "pairs",
+  "max_iter": 1000
+ },
+ "commit": "f345def"
+}

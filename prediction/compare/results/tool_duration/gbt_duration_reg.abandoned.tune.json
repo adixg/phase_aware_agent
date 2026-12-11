@@ -1,0 +1,84 @@
+{
+ "model": "gbt_duration_reg",
+ "task": "tool_duration",
+ "status": "abandoned",
+ "tuned_on": [
+  "2026-08-16",
+  "2026-08-22"
+ ],
+ "tried": [
+  {
+   "settings": {
+    "learning_rate": 0.05,
+    "max_leaf_nodes": 31,
+    "max_iter": 3000,
+    "min_samples_leaf": 400,
+    "l2_regularization": 1.0
+   },
+   "crps": 11.4859
+  },
+  {
+   "settings": {
+    "learning_rate": 0.05,
+    "max_leaf_nodes": 31,
+    "max_iter": 3000,
+    "min_samples_leaf": 400,
+    "l2_regularization": 10.0
+   },
+   "crps": 11.4739
+  },
+  {
+   "settings": {
+    "learning_rate": 0.05,
+    "max_leaf_nodes": 31,
+    "max_iter": 3000,
+    "min_samples_leaf": 400,
+    "l2_regularization": 100.0
+   },
+   "crps": 11.4305
+  },
+  {
+   "settings": {
+    "learning_rate": 0.05,
+    "max_leaf_nodes": 31,
+    "max_iter": 3000,
+    "min_samples_leaf": 1600,
+    "l2_regularization": 1.0
+   },
+   "crps": 11.4791
+  },
+  {
+   "settings": {
+    "learning_rate": 0.05,
+    "max_leaf_nodes": 31,
+    "max_iter": 3000,
+    "min_samples_leaf": 1600,
+    "l2_regularization": 10.0
+   },
+   "crps": 11.4667
+  }
+ ],
+ "not_run": [
+  {
+   "learning_rate": 0.05,
+   "max_leaf_nodes": 31,
+   "max_iter": 3000,
+   "min_samples_leaf": 1600,
+   "l2_regularization": 100.0
+  }
+ ],
+ "rule": "validate only if the best setting beats gbt_duration's tuning CRPS (11.4831) by at least 0.5% relative",
+ "best": {
+  "settings": {
+   "learning_rate": 0.05,
+   "max_leaf_nodes": 31,
+   "max_iter": 3000,
+   "min_samples_leaf": 400,
+   "l2_regularization": 100.0
+  },
+  "crps": 11.4305,
+  "improvement_over_gbt_duration": 0.00458
+ },
+ "outcome": "rule not met (best +0.46% < 0.5%); the run was stopped by hand after 5 of 6 settings and the round abandoned; the validation week (Aug 23 - Sep 1) was not read. Scores copied from the runner's console output (it writes its .tune.json only after the whole grid).",
+ "commit": "ba8e3c1"
+}

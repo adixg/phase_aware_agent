@@ -34,6 +34,9 @@ BOOT, SEED, BAR, DPI = 1000, 0, 0.05, 200
 # colours: one per entity, the same in every figure (validated categorical slots 1-3 and 7; baselines in neutral grey)
 SURFACE, INK, INK2, MUTED, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#8a8984", "#e4e3df"
 TREES, TABLE, SOFTMAX, COMBINED, BASE = "#2a78d6", "#eb6834", "#1baf7a", "#6250d6", "#8a8984"
+LOGNORMAL = "#eda100"                            # validated categorical slot 4
+DURATION_MODELS = (("gbt_duration", "Gradient-boosted trees", TREES), ("softmax_duration", "Softmax over time bins", SOFTMAX),
+                   ("lognormal_duration", "Log-normal regression", LOGNORMAL))
 NEXT_MODELS = (("gbt_next_tool", "Gradient-boosted trees", TREES), ("softmax_next_tool", "Softmax regression", SOFTMAX),
                ("table_next_tool", "Predictor 1 (table)", TABLE), ("prev_tool_table", "Baseline (previous tool)", BASE))
 STEPS = {"next_tool": (3, 5, 10, 20), "tool_duration": (1, 2, 5, 10, 20), "time_left": (0, 1, 2, 5), "online": (0, 1, 2, 5, 10)}
@@ -530,6 +533,40 @@ def combined_attribution():
                                          "intervals over sessions; shares are of the summed actual seconds at each step.")
 
 
+def duration_crps():
+    """15: tool duration on the comparison's validation week: every validated challenger, predictor 2 and the category table
+    (as 02 for the next tool). Drawn from the saved results (the runner keeps per-row scores for the challenger only); each
+    challenger's run scored predictor 2 and the category table on the same rows, and those scores agree across runs."""
+    folder = "prediction/compare/results/tool_duration"
+    found = [(name, label, colour, json.load(open(os.path.join(folder, f"{name}.json"))))
+             for name, label, colour in DURATION_MODELS if os.path.exists(os.path.join(folder, f"{name}.json"))]
+    first = found[0][3]
+    ref_name, base_name = first["vs_reference"]["against"], first["vs_baseline"]["against"]
+    challengers = sorted(found, key=lambda x: x[3]["summary"]["crps"])
+    rows = [(label, d["summary"]["crps"], colour,
+             f"{pct(d['vs_reference']['reduction'])} vs predictor 2 ({pct(d['vs_reference']['ci'][0])} to {pct(d['vs_reference']['ci'][1])})",
+             d) for _, label, colour, d in challengers]
+    rows.append(("Predictor 2 (table)", first["scored_alongside"][ref_name], TABLE, "reference", None))
+    rows.sort(key=lambda r: r[1])
+    rows.append(("Baseline (tool category)", first["scored_alongside"][base_name], BASE, "baseline", None))
+    table("15_duration_crps", ["model", "crps_s", "vs_predictor2", "ci_low", "ci_high", "vs_category", "ci_low", "ci_high"],
+          [(n, round(c, 4), *(() if d is None else (round(d["vs_reference"]["reduction"], 5), *np.round(d["vs_reference"]["ci"], 5),
+                                                    round(d["vs_baseline"]["reduction"], 5), *np.round(d["vs_baseline"]["ci"], 5))))
+           for n, c, _, _, d in rows])
+    fig, ax = plt.subplots(figsize=(9.5, 0.75 * len(rows) + 1.0))
+    for i, (_, c, colour, note, _) in enumerate(rows[::-1]):
+        ax.barh(i, c, height=0.6, color=colour)
+        ax.text(c + 0.06, i, f"{c:.2f} s   {note}", va="center", fontsize=10, color=INK)
+    ax.set_yticks(range(len(rows)), [r[0] for r in rows[::-1]])
+    ax.set_xlim(10, 17)
+    ax.set_xlabel("CRPS of the round-time forecast, seconds (lower is better)")
+    best = challengers[0]
+    ax.set_title(f"Tool duration: {best[1].lower()} lead, {pct(best[3]['vs_reference']['reduction'])} over the table predictor")
+    ax.grid(axis="y", visible=False)
+    save(fig, "15_duration_crps", f"{WEEK_COMP}; {first['summary']['rows']:,} tool rounds; mean over steps 1, 2, 5, 10, 20; "
+                                  "95% bootstrap intervals over sessions; every model on the same rows. Axis starts at 10 s.")
+
+
 def duration_trees():
     """14: the tool-duration trees: what they rely on (shuffle importance) and where they beat predictor 2 (by tool)."""
     folder = os.path.join(os.path.dirname(COMP), "tool_duration")
@@ -600,6 +637,7 @@ def main():
     combined_by_step()
     combined_attribution()
     duration_trees()
+    duration_crps()
 
 
 if __name__ == "__main__":

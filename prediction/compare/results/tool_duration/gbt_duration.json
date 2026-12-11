@@ -39,5 +39,10 @@
    0.08057696756686894
   ]
  },
- "rows_file": "data/freeinference/compare/tool_duration/gbt_duration.csv"
+ "rows_file": "data/freeinference/compare/tool_duration/gbt_duration.csv",
+ "scored_alongside": {
+  "category_table": 13.0219,
+  "table_duration": 12.4064
+ },
+ "scored_alongside_note": "Added after the run from its console output (4 decimals); the runner now records these itself."
 }

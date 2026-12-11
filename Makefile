@@ -2,7 +2,7 @@
 PYTHON ?= python
 export PYTHON
 
-.PHONY: help test figures data c1 c3 quick rerun-figures check c2 predictors oracle
+.PHONY: help test figures data c1 c3 quick rerun-figures check c2 predictors oracle trace-figures sigma
 
 help:
 	@echo "make test           unit tests (under a minute)"
@@ -15,6 +15,8 @@ help:
 	@echo "make check          compare a full rerun with the report's results"
 	@echo "make predictors     claim C4: the predictor gates of Table 4 (about 15 min, 14 GB)"
 	@echo "make oracle         claim C5: the oracle experiments (about 3 min)"
+	@echo "make trace-figures  report Figures 1-2 (after make predictors, which builds the trace rows)"
+	@echo "make sigma          report Table 13, the forecasts' log error (after make predictors; about 7 min, 13 GB)"
 
 test:
 	$(PYTHON) -m pytest -q tests
@@ -50,3 +52,12 @@ predictors:
 
 oracle:
 	bash experiments/c5_oracle.sh
+
+trace-figures:
+	$(PYTHON) -m analysis.presentation.trace_figures
+
+sigma:
+	$(PYTHON) -m analysis.dag.combined_eval --week tune --workers 1
+	$(PYTHON) -m analysis.dag.predictions_vs_actual --week tune
+	$(PYTHON) -m analysis.dag.predictions_vs_actual --week validation
+	$(PYTHON) -m analysis.dag.forecast_sigma
