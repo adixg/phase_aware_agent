@@ -1,6 +1,6 @@
 # When Does Prediction Help Deadline-Aware Serving of LLM Agent Sessions?
 
-Aditya Ghosh, Mallika Lakshminarayan, Andrew Park. CS 8803 SMR final project, Georgia Tech, Fall 2026.
+Aditya Ghosh, Mallika Lakshminarayan, Andrew Park. CS 6222 final project, Georgia Tech, Fall 2026.
 
 LLM agents run as sessions: a model call asks for tools, the tools run, and the next call carries the whole
 conversation so far. This repository asks whether forecasting a session's next tool, the tool's duration and the
