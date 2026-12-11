@@ -58,7 +58,7 @@ needed except to rerun the real-vLLM experiments.
 git clone https://github.gatech.edu/cs8803smr-f26/research02.git && cd research02
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt && pip install -e .
-make test                                  # 311 unit tests, under a minute
+make test                                  # 322 unit tests, under a minute
 make c2                                    # claim C2: prints Table 9
 make figures                               # the report's scheduling figures into figures/, from results/sweeps
 make data && make quick                    # the trace (once), then C1 and C3 on two days, checked against the report
