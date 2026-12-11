@@ -1,0 +1,12 @@
+# Runs the artifact in its container with this checkout mounted, so the trace (data/) and every result
+# (results/rerun*, figures/) land in the checkout and survive between runs.
+#   docker compose build
+#   docker compose run --rm artifact make quick
+services:
+  artifact:
+    build: .
+    image: research02-artifact
+    volumes:
+      - .:/artifact
+    user: "${UID:-1000}:${GID:-1000}"   # files written to the checkout belong to you, not root
+    working_dir: /artifact

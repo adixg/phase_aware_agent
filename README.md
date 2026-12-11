@@ -63,8 +63,24 @@ make figures                               # the report's scheduling figures int
 make data && make quick                    # the trace (once), then C1 and C3 on two days, checked against the report
 ```
 
-The last command prints, for each policy, the share of sessions on time on real vLLM next to the simulator's
-prediction; it should match Table 9 of the report exactly.
+`make c2` prints, for each policy, the share of sessions on time on real vLLM next to the simulator's prediction; it
+should match Table 9 of the report exactly. `make quick` ends with `largest difference 0.00 points (identical)`.
+
+### With Docker
+
+The same, in a container with the tested Python and packages (`Dockerfile`, `docker-compose.yml`); the checkout is
+mounted, so the trace and every result land in it:
+
+```bash
+git clone https://github.gatech.edu/cs8803smr-f26/research02.git && cd research02
+docker compose build                                   # about 2 minutes, a 1.7 GB image
+docker compose run --rm artifact make test
+docker compose run --rm artifact make c2
+docker compose run --rm artifact make data             # then any target: quick, c1, c3, predictors, oracle, ...
+docker compose run --rm artifact make quick
+```
+
+Give Docker at least 8 GB of memory (16 GB for `make predictors`).
 
 `make quick` ends with `experiments/compare.py`, which prints each policy's share of sessions on time and
 `largest difference 0.00 points (identical)` against the report's results.
